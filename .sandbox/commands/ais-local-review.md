@@ -173,7 +173,7 @@ Only if no change summary text is available in either case, use the AskUserQuest
 If an agent fails or returns no response, continue with the results from the remaining agents.
 
 Pass the following to each agent:
-- Review target file contents (Git mode: diff plus untracked-file contents where applicable, Non-Git mode: full files)
+- Review target file contents (Git mode: diff plus untracked-file contents where applicable, Non-Git mode: full files) — pass this verbatim, including existing comments/docstrings. Never strip or summarize comments out of the code before handing it to an agent, even to shorten the prompt — a comment is often the only signal that distinguishes intentional behavior from a bug, and removing it produces confident false positives.
 - Change summary (from Step 3)
 - Related CLAUDE.md contents
 
@@ -186,6 +186,7 @@ Issue ID prefix: `A1-` (e.g. A1-1, A1-2, …)
 Issue ID prefix: `A2-` (e.g. A2-1, A2-2, …)
 - Look for obvious bugs in the review target code
 - Focus on significant bugs, avoid minor nitpicks
+- Before flagging state that "should have been removed/reset/replaced but wasn't" as a bug, check the reviewed code's own comments (and any supplied CLAUDE.md/docs) for whether that retention is the documented, intended behavior — not just whether the code technically does it
 
 **Agent #3: Regression & History Analysis** (Git mode only)
 Issue ID prefix: `A3-` (e.g. A3-1, A3-2, …)
@@ -285,8 +286,9 @@ The validation agent receives:
 
 For each issue, the validation agent must:
 1. Re-read the cited code location
-2. Confirm the issue is real (not a false positive from the examples in the False Positive section)
-3. Return: **CONFIRMED** or **REJECTED** with a one-line reason
+2. If the issue claims something is missing, not cleaned up, not removed, or otherwise "should have happened but didn't" — search the reviewed file(s) for comments/docstrings that describe the intended lifecycle of that state, and check any supplied CLAUDE.md/docs too. A finding that contradicts documented intent is a false positive, not a bug, regardless of how the underlying code mechanically behaves.
+3. Confirm the issue is real (not a false positive from the examples in the False Positive section, and not contradicted by documented intent per step 2)
+4. Return: **CONFIRMED** or **REJECTED** with a one-line reason
 
 If the validation agent does not return a verdict for an issue, treat it as REJECTED (fail safe — an issue that couldn't be verified should not reach the user unconfirmed).
 
@@ -327,6 +329,12 @@ If issues were found:
 
 **Recommendation**: <specific fix suggestion>
 
+(List issues in this order: Impact descending — Critical, then High, Medium, Low — with ties broken by Confidence score descending.)
+
+### Suggested Order to Address
+
+After the individual issue listing, add a short numbered list (issue ID + a few words) in the same order as above, each with a one-line reason grounded in real-world consequence rather than a restatement of the Impact label — e.g. data loss or incorrect production behavior outranks a broken build/release artifact, which outranks misleading documentation/comments, which outranks a test-coverage gap.
+
 ---
 
 If no issues were found:
@@ -347,6 +355,7 @@ The following should be excluded as false positives:
 - General code quality issues not explicitly required by CLAUDE.md
 - Issues explicitly disabled by lint ignore comments
 - Functional changes that are the deliberate goal of the change itself (e.g., a redesigned API surface) — as opposed to unintended side effects introduced along the way, which should still be reported
+- State that appears to be left un-removed/un-reset/un-replaced when a comment on the reviewed code (or a supplied doc) explicitly documents that retention as intentional — e.g. "deferred" or "accumulated" rather than "discarded"/"replaced". Read the comment before concluding a missing cleanup step is a bug.
 
 For Git mode only:
 - Existing issues (not introduced in this review's changes)

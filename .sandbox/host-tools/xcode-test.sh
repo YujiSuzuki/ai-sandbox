@@ -11,7 +11,18 @@
 #   ./xcode-test.sh [options]
 #
 # Options:
-#   --only <TestClass>       Run only a specific test class (e.g. --only MyFeatureTests)
+#   --only <TestClass>       Run only a specific test class (e.g. --only MyFeatureTests).
+#                             CAUTION -- to run a single test *method* in a UI test target,
+#                             all 3 segments Target/Class/Method are required, e.g.
+#                             --only "MyAppUITests/MyAppUITests/testSomething".
+#                             A UI test class is conventionally named the same as its target.
+#                             Because of that, the 2-segment "Class/Method" form (e.g.
+#                             "MyAppUITests/testSomething") is misread by xcodebuild as
+#                             Target/Class instead. It then silently matches 0 tests --
+#                             no error, just "Total: 0" in this script's output.
+#                             See WARNING below for the full explanation (not shown by
+#                             get_host_tool_info -- only Options/Examples are; read this
+#                             script's own source if unsure).
 #   --project <path>         Path to the .xcodeproj. Absolute, or relative to WORKSPACE_DIR
 #                             (auto-detected under WORKSPACE_DIR if omitted, but only up to
 #                             2 levels deep -- pass this explicitly for a project nested
@@ -44,6 +55,9 @@
 #   ./xcode-test.sh --only MyFeatureTests
 #   ./xcode-test.sh --only "MyFeatureTests/test_something"
 #   ./xcode-test.sh --only "MyAppTests/MyFeatureTests"  # TargetName/ClassName form also works
+#   ./xcode-test.sh --no-skip-ui-tests --only "MyAppUITests/MyAppUITests/testSomething"
+#                                                        # single method in a UI test class --
+#                                                        # all 3 segments required (see --only above)
 #
 # Note: this script declares its own timeout as 600s via the "@timeout: 600"
 #   header (hostmcp.yaml's global default is host_access.host_tools.timeout,
@@ -124,6 +138,17 @@
 #
 # Options:
 #   --only <TestClass>       特定のテストクラスのみ実行（例: --only MyFeatureTests）
+#                             注意 -- UIテストターゲットのテスト*メソッド*を1つだけ実行するには
+#                             Target/Class/Method の3段すべてが必要（例:
+#                             --only "MyAppUITests/MyAppUITests/testSomething"）。
+#                             UIテストのクラスは慣習的にターゲットと同じ名前になる。
+#                             そのため2段の「Class/Method」形式（例:
+#                             "MyAppUITests/testSomething"）はxcodebuildにTarget/Classと
+#                             誤読される。結果、エラーにならず黙って0件になる
+#                             （このスクリプトの出力では「Total: 0」とだけ出る）。
+#                             詳しい理由は下のWARNING参照（get_host_tool_infoでは
+#                             Options/Examplesしか見えないため表示されない -- 疑わしい時は
+#                             このスクリプト自体のソースを読むこと）。
 #   --project <path>         .xcodeproj のパス。絶対パス、または WORKSPACE_DIR からの相対パス
 #                             （未指定時は WORKSPACE_DIR 内を自動検出するが、深さ2階層までしか
 #                             探索しない -- サブリポジトリの ios/ 配下など、それより深い場所に
@@ -155,6 +180,9 @@
 #   ./xcode-test.sh --only MyFeatureTests
 #   ./xcode-test.sh --only "MyFeatureTests/test_something"
 #   ./xcode-test.sh --only "MyAppTests/MyFeatureTests"  # TargetName/ClassName 形式でも可
+#   ./xcode-test.sh --no-skip-ui-tests --only "MyAppUITests/MyAppUITests/testSomething"
+#                                                        # UIテストクラス内のメソッド1つだけを
+#                                                        # 実行する場合 -- 3段すべて必要（上の--only参照）
 #
 # Note: このスクリプトはヘッダーの「@timeout: 600」で自身のタイムアウトを
 #   600秒に宣言している（hostmcp.yamlのグローバル既定値は host_access.host_tools.timeout

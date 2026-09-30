@@ -435,6 +435,8 @@ Display recovery commands in failure summary.
 
 Host-side scripts (`.sandbox/host-setup/`, `.sandbox/host-tools/`) run under whatever bash the host provides. On macOS that's bash 3.2 — Apple ships this ancient GPLv2 release and never updates it, so bash 4+ features (`${var,,}`, `mapfile`, associative arrays, etc.) will fail there. Check the host OS/arch before assuming a newer feature is available: `.sandbox/.host-os` (written by `init-host-env.sh` on the host) or the "Host OS: ..." line sandbox-mcp reports at session start.
 
+"Whatever bash the host provides" means whatever `bash` resolves to via PATH when HostMCP's own executor runs a `.sh` host-tool (`bash <path>`, not the script's shebang) — not necessarily `/bin/bash` specifically. `.sandbox/host-tools/check-bash-syntax.sh` deliberately checks against unqualified `bash` for this reason: hardcoding `/bin/bash` there would validate against a different interpreter than the one that actually runs host-tools whenever PATH doesn't resolve `bash` to `/bin/bash` (e.g. a Homebrew bash ahead of `/bin` on macOS).
+
 A specific bash 3.2 pitfall: a bare `$var` immediately followed by a non-ASCII character (e.g. Japanese text, no space or punctuation in between) can be misparsed as part of the variable name under some locales, producing an `unbound variable` error under `set -u` even though the variable is set. Always wrap the variable in braces (`${var}`) when non-ASCII text follows it directly.
 
 ---

@@ -50,6 +50,7 @@ SHA256 ハッシュで変更を検知するため、**編集のたびに再承�
 | `xcodegen-generate.sh` | XcodeGen の `project.yml` から `.xcodeproj` を生成 | macOS のみ |
 | `check-gvisor.sh` | gVisor(runsc)をDockerランタイムとして使える状態か確認（読み取り専用） | クロスプラットフォーム |
 | `check-xcode.sh` | Xcodeがインストールされ使用可能な状態か確認（読み取り専用） | クロスプラットフォーム（macOS固有のチェックあり） |
+| `check-bash-syntax.sh` | ホストの実際のbashで構文チェック（`bash -n`）を実行（読み取り専用） | クロスプラットフォーム（macOS標準のbash 3.2で特に有用） |
 | `xcode-simulator-screenshot.sh` | iOSアプリをビルドしシミュレータにインストール・起動してスクリーンショットを撮影（`--ui-test`で起動画面より先の特定画面も可） | macOSのみ |
 | `restart-simulator.sh` | 全シミュレータデバイスのシャットダウン、および/またはSimulator.appの完全終了・再起動 | macOSのみ |
 | `simulator-app-reset.sh` | シミュレータ全体を再起動せずに、特定の1アプリだけをアンインストール、および/または通知など個別のプライバシー許可をリセット | macOSのみ |
@@ -317,6 +318,52 @@ macOS では Docker Desktop / OrbStack がコンテナを独自の Linux VM 内�
 - アクティブな開発者ディレクトリが Command Line Tools か フル Xcode か（`xcode-select -p`）
 - `xcodebuild` が動作するか（ライセンス未同意エラーを含む）
 - インストール済みの iOS Simulator ランタイム（`xcrun simctl` で確認）
+
+---
+
+## check-bash-syntax.sh
+
+ホストOSの**実際の**bashに対して構文チェック（`bash -n`）のみを行う、読み取り専用の
+診断スクリプト。macOSではこれがAppleが同梱する古いbash 3.2であり（詳細は
+[docs/ai-guide.md の「macOS bash 3.2 Compatibility」](../../docs/ai-guide.md#macos-bash-32-compatibility)参照）、
+コンテナ側は新しいbashを積んでいるため、コンテナ内で構文チェックしただけでは通っても、
+実際のホストでは構文解析すら通らないことがある。`-n` は解析のみで実行はしない —
+変更は一切発生しない。
+
+`/bin/bash`に固定せず、あえてPATH経由で`bash`を解決している: HostMCP自身の
+ホストツール実行機構は、すべての`.sh`ツールをスクリプト自身のシェバンではなく
+`bash <path>`という形で、hostmcp自身のPATH解決を通じて起動している。そのため
+このチェックが解決する`bash`は、対象ファイルが実際に`run_host_tool`経由で
+実行される時に使われるインタプリタと必ず一致する。`/bin/bash`に固定すると、
+PATH上で`bash`が`/bin/bash`に解決されない環境（例: macOSでHomebrewのbashが
+`/bin`より前に来る場合）では、実際の実行経路と検証がずれてしまう。
+
+ファイルまたはディレクトリ（ワークスペース相対または絶対パス）を渡すと、
+`hostmcp tools sync` を実行する**前に**チェックできる。リポジトリ上の、
+コミットしていない編集中の中身をそのまま読むので、sync→実行→エラー→直す→
+再sync、という往復をせずにbash 3.2の構文エラーに気づける。
+
+```bash
+# sync前チェック: ファイルを1つ指定
+./check-bash-syntax.sh .sandbox/host-tools/xcode-build.sh
+
+# sync前チェック: 1つ以上のディレクトリ直下の *.sh を全件（再帰なし）
+./check-bash-syntax.sh .sandbox/host-tools .sandbox/host-setup
+
+# --synced: このスクリプト自身の隣にある *.sh をチェックする -- ホストOS上では
+# それは既にsync済みの承認済みコピーなので、最新の編集ではなく
+# 「前回syncした時点」の中身を見る。sync されるのは .sandbox/host-tools のみで、
+# .sandbox/host-setup を見たい場合は上記のようにパスを明示的に渡すこと。
+./check-bash-syntax.sh --synced
+```
+
+対象の指定は必須で、引数なしで実行するとエラーになる。
+
+**制約:** `bash -n` は構文解析エラーしか検出できない。bash 3.2でも*構文としては*
+通ってしまうが*実行時にのみ*失敗するbash 4+機能（連想配列、`${var,,}` など）は
+ここでは検出できない — 既知の落とし穴は
+[docs/ai-guide.md の「macOS bash 3.2 Compatibility」](../../docs/ai-guide.md#macos-bash-32-compatibility)
+を参照。
 
 ---
 

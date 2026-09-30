@@ -290,6 +290,12 @@ Output the final report in this format:
 
 **Recommendation**: <concrete, actionable suggestion — e.g., "Add ⚠️ and note that this requires official API doc confirmation before implementation">
 
+(List issues in this order: Impact descending — Critical, then High, Medium, Low — with ties broken by Confidence score descending.)
+
+### Suggested Order to Address
+
+After the individual issue listing, add a short numbered list (issue number + a few words) in the same order as above, each with a one-line reason grounded in real-world consequence rather than a restatement of the Impact label — e.g. a circular dependency or contradictory decision that blocks implementation from starting at all outranks an internal inconsistency that would cause an implementer to build the wrong thing, which outranks a completeness gap that would surface as rework partway through, which outranks a cross-document terminology mismatch or missing ⚠️ marker.
+
 ---
 
 If no issues were found:

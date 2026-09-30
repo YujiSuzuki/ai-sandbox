@@ -50,6 +50,7 @@ Details: [docs/host-access.md](../../docs/host-access.md)
 | `xcodegen-generate.sh` | Generate an `.xcodeproj` from an XcodeGen `project.yml` spec | macOS only |
 | `check-gvisor.sh` | Check whether gVisor (runsc) is usable as a Docker runtime (read-only) | Cross-platform |
 | `check-xcode.sh` | Check whether Xcode is installed and usable (read-only) | Cross-platform (macOS-specific checks) |
+| `check-bash-syntax.sh` | Bash syntax check (`bash -n`) run under the host's real bash (read-only) | Cross-platform (most useful on macOS's bundled bash 3.2) |
 | `xcode-simulator-screenshot.sh` | Build, install, and launch an iOS app on a Simulator, then capture a screenshot (or, via `--ui-test`, a specific screen beyond the launch screen) | macOS only |
 | `restart-simulator.sh` | Shut down all Simulator devices and/or fully quit + reopen Simulator.app | macOS only |
 | `simulator-app-reset.sh` | Uninstall one app from a Simulator device and/or reset one of its privacy grants (e.g. notifications), without restarting the whole Simulator | macOS only |
@@ -317,6 +318,53 @@ What it checks:
 - Whether Command Line Tools or full Xcode is the active developer directory (`xcode-select -p`)
 - Whether `xcodebuild` runs (including license-not-accepted errors)
 - Which iOS Simulator runtimes are installed (via `xcrun simctl`)
+
+---
+
+## check-bash-syntax.sh
+
+A read-only syntax check (`bash -n`) run against the host OS's **real** bash —
+on macOS that's the ancient bundled bash 3.2 (see [docs/ai-guide.md's "macOS
+bash 3.2 Compatibility"](../../docs/ai-guide.md#macos-bash-32-compatibility)).
+Since the container ships a newer bash, a script that parses fine when
+syntax-checked from inside the container can still fail to even parse on the
+actual host. `-n` only parses, it never executes — makes no changes.
+
+It resolves `bash` via PATH rather than hardcoding `/bin/bash`, deliberately:
+HostMCP's own host-tools executor runs every `.sh` tool as `bash <path>`,
+resolved through its own PATH rather than the script's shebang, so this
+check's `bash` is guaranteed to be the same interpreter that will actually
+run the checked file for real via `run_host_tool`. Hardcoding `/bin/bash`
+would make the check diverge from that real execution path on any host
+where PATH doesn't resolve `bash` to `/bin/bash` (e.g. a Homebrew bash
+ahead of `/bin` on macOS).
+
+Pass a file or directory (workspace-relative or absolute) to check it **before**
+running `hostmcp tools sync` — it reads your current, possibly uncommitted edit
+straight from the repo, so you catch a bash-3.2 syntax error without a
+sync/run/fix/re-sync round trip.
+
+```bash
+# Check before sync: one file
+./check-bash-syntax.sh .sandbox/host-tools/xcode-build.sh
+
+# Check before sync: every *.sh directly inside one or more directories (not recursive)
+./check-bash-syntax.sh .sandbox/host-tools .sandbox/host-setup
+
+# --synced: checks whatever *.sh sits next to this running script itself --
+# on the host OS that's the already-synced, approved copy, so it reflects the
+# last sync, not your latest edit. Only .sandbox/host-tools is ever synced
+# there — pass .sandbox/host-setup explicitly (as above) to check it.
+./check-bash-syntax.sh --synced
+```
+
+A target is required — running with no arguments at all is an error.
+
+**Limitation:** `bash -n` only catches parse-time errors. A bash 4+ feature
+that still *parses* under bash 3.2 but fails only when it *runs* (e.g.
+associative arrays, `${var,,}`) won't be caught here — see
+[docs/ai-guide.md's "macOS bash 3.2 Compatibility"](../../docs/ai-guide.md#macos-bash-32-compatibility)
+for known runtime-only pitfalls.
 
 ---
 
