@@ -35,6 +35,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -61,6 +62,7 @@ type Entry struct {
 }
 
 type Message struct {
+	ID    string `json:"id"`
 	Role  string `json:"role"`
 	Model string `json:"model"`
 	Usage *Usage `json:"usage"`
@@ -86,7 +88,6 @@ func (s *ModelStats) add(u *Usage) {
 	s.OutputTokens += int64(u.OutputTokens)
 	s.CacheCreationInputTokens += int64(u.CacheCreationInputTokens)
 	s.CacheReadInputTokens += int64(u.CacheReadInputTokens)
-	s.Messages++
 }
 
 func (s *ModelStats) merge(other *ModelStats) {
@@ -111,6 +112,39 @@ type Report struct {
 	Grand   *ModelStats
 	Sessions int
 	Messages int
+
+	counted map[string]Usage // message ID -> usage already included in the totals
+}
+
+// uncounted returns the part of u not yet included in the totals for message id,
+// and whether this is the first line seen for that message.
+// One API response is written as several JSONL lines sharing a message ID. Each
+// line carries the usage of the whole response, and output_tokens may still be
+// partial on earlier lines, so each response must count once, at its maximum.
+// 1つのAPI応答は、同じ message ID を持つ複数の行に分かれて記録される。各行の usage は
+// 応答全体の値で、output_tokens は前の行では途中の値のことがある。そのため、
+// 応答ごとに最大値を1回だけ数える。
+func (r *Report) uncounted(id string, u Usage) (Usage, bool) {
+	if id == "" {
+		return u, true
+	}
+	prev, seen := r.counted[id]
+	highest := Usage{
+		InputTokens:              max(prev.InputTokens, u.InputTokens),
+		OutputTokens:             max(prev.OutputTokens, u.OutputTokens),
+		CacheCreationInputTokens: max(prev.CacheCreationInputTokens, u.CacheCreationInputTokens),
+		CacheReadInputTokens:     max(prev.CacheReadInputTokens, u.CacheReadInputTokens),
+	}
+	if r.counted == nil {
+		r.counted = make(map[string]Usage)
+	}
+	r.counted[id] = highest
+	return Usage{
+		InputTokens:              highest.InputTokens - prev.InputTokens,
+		OutputTokens:             highest.OutputTokens - prev.OutputTokens,
+		CacheCreationInputTokens: highest.CacheCreationInputTokens - prev.CacheCreationInputTokens,
+		CacheReadInputTokens:     highest.CacheReadInputTokens - prev.CacheReadInputTokens,
+	}, !seen
 }
 
 func main() {
@@ -248,7 +282,10 @@ func scanFile(path string, after, before time.Time, modelFilter string, report *
 	fallbackSession := strings.TrimSuffix(filepath.Base(path), ".jsonl")
 
 	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 1024*1024), 10*1024*1024)
+	// A Scanner stops at the first line over its limit, hiding the rest of the file,
+	// so the line length is left unlimited.
+	// Scanner は上限を超える行で停止し、以降の行も読まれなくなるため、上限を設けない。
+	scanner.Buffer(make([]byte, 0, 1024*1024), math.MaxInt)
 
 	for scanner.Scan() {
 		var entry Entry
@@ -303,14 +340,13 @@ func scanFile(path string, after, before time.Time, modelFilter string, report *
 			sid = fallbackSession
 		}
 		sessions[sid] = true
-		report.Messages++
+
+		delta, isNew := report.uncounted(entry.Message.ID, *usage)
 
 		// Model totals
 		if report.Models[model] == nil {
 			report.Models[model] = &ModelStats{}
 		}
-		report.Models[model].add(usage)
-		report.Grand.add(usage)
 
 		// Daily stats
 		dateKey := ts.Local().Format("2006-01-02")
@@ -320,7 +356,16 @@ func scanFile(path string, after, before time.Time, modelFilter string, report *
 		if report.Daily[dateKey][model] == nil {
 			report.Daily[dateKey][model] = &ModelStats{}
 		}
-		report.Daily[dateKey][model].add(usage)
+
+		for _, stats := range []*ModelStats{report.Models[model], report.Grand, report.Daily[dateKey][model]} {
+			stats.add(&delta)
+			if isNew {
+				stats.Messages++
+			}
+		}
+		if isNew {
+			report.Messages++
+		}
 	}
 }
 

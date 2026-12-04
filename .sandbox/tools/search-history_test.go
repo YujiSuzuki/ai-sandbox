@@ -8,7 +8,11 @@
 package main
 
 import (
+	"io"
 	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 )
@@ -336,6 +340,94 @@ func TestStatsCount(t *testing.T) {
 		}
 		if z.Total() != 0 {
 			t.Errorf("zero Total() = %d, want 0", z.Total())
+		}
+	})
+}
+
+// writeLargeLineSession creates a session file whose middle line exceeds 10MB,
+// and returns its directory and path.
+// writeLargeLineSession は中央の行が10MBを超えるセッションファイルを作り、
+// ディレクトリとパスを返す。
+func writeLargeLineSession(t *testing.T) (dir, path string) {
+	t.Helper()
+	line := func(ts, text string) string {
+		return `{"type":"user","sessionId":"large","timestamp":"` + ts +
+			`","message":{"role":"user","content":"` + text + `"}}` + "\n"
+	}
+	dir = t.TempDir()
+	path = filepath.Join(dir, "large.jsonl")
+	data := line("2026-01-01T00:00:00Z", "needle-before") +
+		line("2026-01-01T00:00:01Z", strings.Repeat("x", 11*1024*1024)+" needle-inside") +
+		line("2026-01-01T00:00:02Z", "needle-after")
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir, path
+}
+
+// captureStdout returns everything fn writes to os.Stdout.
+// captureStdout は fn が os.Stdout に書いた内容を返す。
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	orig := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = orig }()
+
+	done := make(chan string)
+	go func() {
+		out, _ := io.ReadAll(r)
+		done <- string(out)
+	}()
+	fn()
+	w.Close()
+	return <-done
+}
+
+// TestLargeLines verifies that every mode reads lines over 10MB and the lines
+// that follow them.
+// TestLargeLines は、全モードが10MB超の行とその後続行を読めることを検証する。
+func TestLargeLines(t *testing.T) {
+	dir, path := writeLargeLineSession(t)
+	dirs := []string{dir}
+
+	t.Run("search", func(t *testing.T) {
+		matches, entries := searchFile(path, regexp.MustCompile("needle-"), "", "", time.Time{}, time.Time{}, 50, false)
+		if entries != 3 || len(matches) != 3 {
+			t.Fatalf("got %d entries, %d matches; want 3, 3", entries, len(matches))
+		}
+		if !strings.Contains(matches[1].MatchLine, "needle-inside") {
+			t.Errorf("large line snippet = %q, want it to contain needle-inside", matches[1].MatchLine)
+		}
+	})
+
+	t.Run("session", func(t *testing.T) {
+		out := captureStdout(t, func() {
+			viewSession(dirs, "large", "", "", 0, 50, time.Time{}, time.Time{}, false, false)
+		})
+		if !strings.Contains(out, "needle-after") {
+			t.Errorf("line after the large one is missing: %q", out)
+		}
+	})
+
+	t.Run("list", func(t *testing.T) {
+		out := captureStdout(t, func() { listAllSessions(dirs, time.Time{}, time.Time{}) })
+		if !strings.Contains(out, "   3 msgs") {
+			t.Errorf("want 3 msgs, got %q", out)
+		}
+	})
+
+	t.Run("stats", func(t *testing.T) {
+		t.Setenv("LANG", "C")
+		t.Setenv("LC_ALL", "")
+		t.Setenv("LC_MESSAGES", "")
+		t.Setenv("LANGUAGE", "")
+		out := captureStdout(t, func() { runStats(dirs, time.Time{}, time.Time{}, false, true, false) })
+		if !strings.Contains(out, "Human input,3\n") {
+			t.Errorf("want 3 human inputs, got %q", out)
 		}
 	})
 }

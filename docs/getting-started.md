@@ -74,17 +74,12 @@ Also confirm Docker Desktop (or OrbStack) is **running**.
 ## Step 2: Get the Repository
 
 ```bash
-# Option A: From template (click "Use this template" on GitHub, then clone)
-git clone https://github.com/your-username/your-new-repo.git
-cd your-new-repo
-
-# Option B: Direct clone
 git clone https://github.com/YujiSuzuki/ai-sandbox.git
 cd ai-sandbox
 ```
 
 > [!TIP]
-> For more options, see [Customization Guide](customization.md).
+> To keep it on your own GitHub, or to use "Use this template", see [Customization Guide](customization.md#how-to-get-this-project).
 
 ### Expected Result
 

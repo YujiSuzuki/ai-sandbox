@@ -40,17 +40,19 @@ If MCP tools are not available, diagnose with:
 | Result | Symptom | Cause | Solution |
 |--------|---------|-------|----------|
 | ✅ Registered + connected | Status OK | - | - |
-| ⚠️ Registered but offline | Timeout / No response | Port forwarding interference | Stop port 18080 in VS Code Ports panel, restart |
+| ⚠️ Registered but offline | Timeout / No response | Port forwarding interference | Stop the HostMCP port in VS Code Ports panel, restart |
 | ❌ Not registered | "Client not initialized" | HostMCP not set up | Run `.sandbox/scripts/setup-hostmcp.py` |
+
+The HostMCP port is `server.port` in `.sandbox/config/hostmcp.yaml` (defaults to 18080 if unset).
 
 ### Fallback: HostMCP Client Commands
 
 If MCP tools are unavailable, use `hostmcp client` directly:
 
 ```bash
-hostmcp client list --url http://host.docker.internal:18080
-hostmcp client logs --url http://host.docker.internal:18080 <container>
-hostmcp client exec --url http://host.docker.internal:18080 <container> "npm test"
+hostmcp client list --url http://host.docker.internal:<port>
+hostmcp client logs --url http://host.docker.internal:<port> <container>
+hostmcp client exec --url http://host.docker.internal:<port> <container> "npm test"
 ```
 
 If `hostmcp` not found, tell user to run: `go install github.com/YujiSuzuki/hostmcp@latest`
@@ -59,7 +61,7 @@ If `hostmcp` not found, tell user to run: `go install github.com/YujiSuzuki/host
 
 ```
 /workspace/
-├── .sandbox/          # Infrastructure (scripts, tools, sandbox-mcp, host-tools)
+├── .sandbox/          # Infrastructure (scripts, tools, commands, host-tools)
 ├── .devcontainer/     # VS Code DevContainer (secret hiding config here)
 ├── cli_sandbox/       # CLI environment (backup, same secret hiding config)
 └── <your-project>/    # Your application code

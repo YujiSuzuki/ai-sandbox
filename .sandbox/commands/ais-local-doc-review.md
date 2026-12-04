@@ -283,7 +283,11 @@ Issues with confidence >= 75:
 <relevant excerpt>
 ```
 
-**Recommendation**: <specific improvement suggestion>
+**Why it matters**: <one or two sentences on what a reader would get wrong or be misled by — describe the problem, not a fix>
+
+(Do NOT include a fix or recommendation here. Fixes are proposed later, one issue at a time, after verification — see Notes.)
+
+(After listing all issues, end the report by asking the user which issue to start with — default: the first listed — and tell them you will explain it in detail and verify before proposing a fix.)
 
 ---
 
@@ -318,3 +322,5 @@ For Git mode only:
 - Use TodoWrite tool to track progress
 - Actually read the source code referenced in documentation to verify accuracy
 - For multilingual docs, compare content parity, not literal translation quality
+- The review itself proposes no fixes. When the user picks an issue to address, first explain it in detail, then check the source code the documentation describes and the other documents (including translations) that cover the same item, and compare at least two candidate fixes before proposing one. State what was checked, which alternatives were rejected and why, and what remains unverified. Handle one issue at a time.
+- Before showing the exact wording or patch for a chosen fix, follow CLAUDE.md's "Proposing edits" rule: re-read every location to change, search the whole scope for related occurrences (including other places that enumerate or branch on the same kind of thing), check factual claims against their source, and challenge the draft once before showing it.

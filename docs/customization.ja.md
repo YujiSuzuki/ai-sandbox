@@ -10,40 +10,47 @@
 
 ## プロジェクトの入手方法
 
-| 方法 | GitHub アカウント | 更新方法 |
+| 方法 | GitHub アカウント | 更新の取り込みやすさ |
 |---|---|---|
-| **Use this template** | 必要 | [更新ガイド](updating.ja.md) を参照 |
-| **git clone** | 不要 | `git pull origin main` |
-| **ZIP ダウンロード** | 不要 | 新しい ZIP をダウンロードして手動適用 |
+| **git clone**（推奨） | 不要 | 自分の変更を残したまま、Git でマージできる |
+| **Use this template** | 必要 | 履歴がつながっていないため、初回だけ準備が必要 |
+| **ZIP ダウンロード** | 不要 | 新しい ZIP をダウンロードして手動で適用 |
 
-### 方法1: GitHub テンプレートとして使う（推奨）
+どの方法でも、AI Sandbox の起動時に新しいリリースがあれば通知されます。更新の手順は[更新ガイド](updating.ja.md)を参照してください。
 
-GitHub で **「Use this template」** → **「Create a new repository」** をクリック。
-
-作成されるリポジトリの特徴：
-- テンプレートの全ファイル（このリポジトリのコミット履歴なし）
-- 新しい Git 履歴からスタート
-- アップストリームとは独立（自動同期なし）
-
-作成後、新しいリポジトリをクローン：
-
-```bash
-git clone https://github.com/your-username/your-new-repo.git
-cd your-new-repo
-```
-
-テンプレートから作成したリポジトリはアップストリームと自動同期されないため、**更新通知機能**を搭載しています。AI Sandbox 起動時に新しいリリースをチェックします。更新の適用方法は[更新ガイド](updating.ja.md)を参照してください。
-
-### 方法2: 直接クローン
-
-Git で上流の変更を直接追跡したい場合（コントリビュート目的など）：
+### 方法1: git clone（推奨）
 
 ```bash
 git clone https://github.com/YujiSuzuki/ai-sandbox.git
 cd ai-sandbox
 ```
 
-`git pull origin main` で更新を取得できます。
+自分のプロジェクトは、この中に別の Git リポジトリとして置けます。そのため、サンドボックス自体を自分の GitHub に置かなくても使えます。
+
+**自分の GitHub に保存したい場合（チームでの共有など）:**
+
+クローンした直後の `origin` は配布元なので、自分の設定は push できません。GitHub で空のリポジトリ（README なし）を作り、`origin` を付け替えてください。
+
+```bash
+git remote rename origin upstream
+git remote add origin https://github.com/your-username/your-repo.git
+git push -u origin main
+```
+
+配布元は `upstream` という名前で残るので、更新も引き続き取り込めます。
+
+### 方法2: GitHub テンプレートとして使う
+
+テンプレートの更新をあまり取り込まない場合や、新しい Git 履歴から始めたい場合に向いています。
+
+GitHub で **「Use this template」** → **「Create a new repository」** をクリックし、作成したリポジトリをクローンします。
+
+```bash
+git clone https://github.com/your-username/your-new-repo.git
+cd your-new-repo
+```
+
+作成されるリポジトリには、このリポジトリのコミット履歴が含まれません。更新を取り込むには、初回だけ履歴をつなぐ作業が必要です（[手順](updating.ja.md#github-テンプレートから作成した場合)）。
 
 ### 方法3: ZIP ダウンロード
 
@@ -55,7 +62,7 @@ Git を使わない場合は、GitHub から ZIP をダウンロード（**「Co
 
 ## プロジェクトのカスタマイズ
 
-テンプレートを使用した場合も直接クローンした場合も、以下の手順で環境をカスタマイズします。
+どの方法で入手した場合も、以下の手順で環境をカスタマイズします。
 
 ### AI アシスタントによるセットアップ
 
@@ -211,19 +218,43 @@ AI アシスタントがプロジェクトの構成や秘匿ポリシーを正�
 
 サブプロジェクトに `.claude/settings.json` が既にある場合、AI Sandbox 起動時に自動マージされます（`merge-claude-settings.py`）。新規に作成する必要はありません。
 
-**編集が必要なもの:**
+**必要に応じて編集するもの:**
 
 | ファイル | 内容 | 対応 |
 |----------|------|------|
-| `CLAUDE.md` | Claude Code 向けのプロジェクト説明 | デモアプリ固有の記述を削除し、自分のプロジェクトに書き換え |
-| `GEMINI.md` | Gemini Code Assist 向けのプロジェクト説明 | 同上 |
+| `CLAUDE.md` | Claude Code 向けのサンドボックス共通ルール | 基本はそのまま残し、自分用の内容は別ファイルに書く（下記参照） |
+| `GEMINI.md` | Gemini 向けのサンドボックス共通ルール | 同上 |
 | `.aiexclude` | Gemini Code Assist の秘匿パターン | 必要に応じて自分の秘匿パスを追加 |
 | `.geminiignore` | Gemini CLI の秘匿パターン | 同上 |
 
 **CLAUDE.md / GEMINI.md の編集方針:**
 
-- **残す**: HostMCP MCP Tools の使い方、セキュリティアーキテクチャの概要、環境の分離（What Runs Where）
-- **書き換え**: プロジェクト構造、Common Tasks の具体例（自分のプロジェクト向けに）
+ルートの `CLAUDE.md` には、秘匿ファイルの扱いや HostMCP の使い方など、どのプロジェクトでも使う共通ルールが書かれています。全体を書き換えると、テンプレートの更新時にコンフリクトしやすくなります。自分用の内容は、次のように分けて書いてください。
+
+| 書きたい内容 | 書く場所 |
+|---|---|
+| プロジェクト固有のルール（技術構成、テスト方法など） | 各プロジェクトの `CLAUDE.md`（例: `my-api/CLAUDE.md`） |
+| ワークスペース全体の説明（プロジェクト同士の関係など） | ルートに `PROJECT.md` を作成（`CLAUDE.md` から自動で読み込まれる） |
+| 自分だけのメモ（Git に入れない） | ルートに `CLAUDE.local.md` を作成（自動で読み込まれる） |
+| 開発の進め方（TDD、コミット手順など）の変更 | ルートの `CLAUDE.md` を直接編集 |
+
+開発の進め方だけは直接編集します。別ファイルに逆のルールを書くと、指示が矛盾するためです。
+
+同じルールは `CLAUDE.md` の中の複数の箇所や、ほかの AI 向けのファイルにも書かれています。一部だけ直すと古いルールが残るので、次のように検索して、使っている AI のファイルをまとめて直してください。
+
+```bash
+grep -nE "commit-msg|github-release|TDD" CLAUDE.md GEMINI.md .cursorrules .github/copilot-instructions.md
+```
+
+**`PROJECT.md` が読み込まれる仕組み:**
+
+ルートの `CLAUDE.md` の末尾に、あらかじめ `@PROJECT.md` と書いてあります。`@ファイル名` は、ほかのファイルを読み込む Claude Code の正式な機能です。`PROJECT.md` を作らなければ、この行は無視されます。読み込まれたかどうかは、Claude Code で `/context all` を実行し、「Memory files」の一覧で確認できます。
+
+`GEMINI.md` には、この行が入っていません。Gemini CLI でも `PROJECT.md` を読み込みたい場合は、`GEMINI.md` の末尾に `@./PROJECT.md` と追加してください。
+
+詳しくは公式ドキュメントを参照してください：
+- Claude Code: [追加ファイルをインポートする](https://code.claude.com/docs/ja/memory#import-additional-files)
+- Gemini CLI: [Memory Import Processor](https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/memport.md)（英語）
 
 ### プラグインの活用（マルチリポ構成）
 
@@ -256,7 +287,7 @@ cat your-api/.env
 - [ ] `cli_sandbox/docker-compose.yml` で同じ設定を適用
 - [ ] `hostmcp.yaml` でコンテナ名を設定
 - [ ] `hostmcp.yaml` で許可コマンドを設定
-- [ ] `CLAUDE.md` / `GEMINI.md` を自分のプロジェクトに合わせて編集
+- [ ] 自分のプロジェクトのルールを、各プロジェクトの `CLAUDE.md` や `PROJECT.md` に記載（必要に応じて）
 - [ ] `.aiexclude` / `.geminiignore` に秘匿パスを追加（必要に応じて）
 - [ ] DevContainerをリビルド
 - [ ] 秘匿ファイルが隠されていることを確認

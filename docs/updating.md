@@ -68,18 +68,24 @@ This works for both clone and template users — the AI assistant will determine
 
 The procedure depends on how you set up this project.
 
-### If you cloned this repository directly
+Commit your own changes before updating. Uncommitted changes can stop the merge partway.
+
+### If you used git clone
 
 ```bash
 # 1. Check what's new
 git fetch origin main
 git log HEAD..origin/main --oneline
 
-# 2. Pull changes
-git pull origin main
+# 2. Take in the changes
+git pull --no-rebase origin main
 
 # 3. Rebuild (see "After Updating" section below)
 ```
+
+`--no-rebase` tells Git to merge while keeping your own commits. Without it, Git may stop with an error if you have commits of your own.
+
+> **Note:** If you switched `origin` to your own repository, replace `origin` with `upstream` in the commands above. Run `git remote -v` to see which one is the original repository.
 
 ### If you downloaded the ZIP
 
@@ -100,20 +106,38 @@ Best for: small or infrequent updates, projects that have diverged significantly
 
 #### Option B: Add upstream remote and merge
 
-Add the original repository as a remote and pull changes:
+A repository created from the template doesn't share history with the original, so a plain `git merge` stops with `refusing to merge unrelated histories`.
+
+**First time only:** find the template commit your repository was created from, and connect the histories.
 
 ```bash
-# One-time setup: add the template repo as "upstream"
 git remote add upstream https://github.com/YujiSuzuki/ai-sandbox.git
-
-# Fetch and merge updates
 git fetch upstream main
-git merge upstream/main
+
+# Find the original commit whose contents match your first commit
+first=$(git rev-list --max-parents=0 HEAD)
+tree=$(git rev-parse "$first^{tree}")
+base=$(git log upstream/main --format='%H %T' | awk -v t="$tree" '$2 == t { print $1; exit }')
+echo "$base"
 ```
 
-> **Note:** If your project has diverged from the template, you may encounter merge conflicts that need to be resolved manually.
+If nothing is printed, no matching commit was found. Stop here, and use Option A or ask your AI assistant for help.
 
-Best for: projects that stay relatively close to the template structure.
+If a commit ID is printed, connect the histories in the same terminal. File contents don't change.
+
+```bash
+git merge -s ours --allow-unrelated-histories --no-edit "$base"
+```
+
+**Every time:** take in the updates.
+
+```bash
+git pull --no-rebase upstream main
+```
+
+> **Note:** If you and the template both changed the same lines, you'll get merge conflicts that need to be resolved manually.
+
+Best for: projects that will keep taking in updates.
 
 #### Option C: Automated sync with GitHub Actions
 
@@ -173,11 +197,11 @@ Regardless of how you applied the update, you may need to rebuild components.
 Check the update diff to see which directories were affected:
 
 ```bash
-# For clone users (before pulling)
-git diff HEAD..origin/main --stat
+# Before updating (replace origin with upstream if that is the original repository)
+git diff HEAD...origin/main --stat
 
-# For template users (after merging)
-git diff HEAD~1 --stat
+# Right after updating
+git diff ORIG_HEAD HEAD --stat
 ```
 
 | Changed directory | Action needed |

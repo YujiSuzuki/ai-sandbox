@@ -28,7 +28,7 @@ You cannot run `docker` or `docker-compose` commands directly (no Docker socket)
 
 ```
 /workspace/
-├── .sandbox/          # Infrastructure (scripts, tools, sandbox-mcp, host-tools)
+├── .sandbox/          # Infrastructure (scripts, tools, commands, host-tools)
 ├── .devcontainer/     # VS Code DevContainer (secret hiding config)
 ├── cli_sandbox/       # CLI environment (backup)
 └── <your-project>/    # Your application code

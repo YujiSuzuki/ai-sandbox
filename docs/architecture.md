@@ -314,18 +314,17 @@ In addition to HostMCP (host-side), **SandboxMCP** runs inside the container.
 
 ### Auto-Registration
 
-SandboxMCP automatically builds and registers on container startup:
+SandboxMCP is automatically installed and registered on container startup:
 
 - **DevContainer**: Runs in `postStartCommand`
 - **CLI Sandbox**: Runs in startup script
 - **Supports both Claude Code and Gemini CLI**: Registers if CLI is installed
 
-For manual registration:
+For manual registration (for Gemini CLI, replace `claude` with `gemini`):
 
 ```bash
-cd /workspace/.sandbox/sandbox-mcp
-make register    # Build and register
-make unregister  # Remove registration
+claude mcp add sandbox-mcp sandbox-mcp   # Register
+claude mcp remove sandbox-mcp            # Remove registration
 ```
 
 ### Adding Custom Tools
@@ -454,7 +453,7 @@ Place shell scripts in [`.sandbox/sandbox-mcp-setup/`](../.sandbox/sandbox-mcp-s
 ├── 25-undeclared-secrets-diff.sh   ← reports newly-appeared undeclared-secret-like files
 ├── 30-language.sh                  ← reports the response language derived from $LANG
 ├── 40-hostmcp-host-tools-hint.sh   ← hints that .sandbox/host-tools/ scripts exist when HostMCP isn't connected
-└── 50-mcp-tool-timeout.sh          ← reports Claude Code's own MCP tool-call timeout (MCP_TOOL_TIMEOUT or the 60s default)
+└── 50-mcp-tool-timeout.sh          ← reports whether MCP_TOOL_TIMEOUT limits Claude Code's own MCP tool calls
 ```
 
 This is how the AI learns things like the current sandbox environment type or nested-repo status without being told every session.

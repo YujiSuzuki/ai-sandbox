@@ -27,7 +27,12 @@ SHA256 ハッシュで変更を検知するため、**編集のたびに再承�
 
 スクリプトが独自のタイムアウトを宣言している場合（ヘッダーの `# @timeout: <秒数>` 行。例: `xcode-test.sh`）、`hostmcp tools sync` は承認を求める前に必ずその宣言を表示します。`y` と入力する前にそこで確認してください。
 
-**`@timeout` だけでは足りない場合があります。** これはホスト OS 上でスクリプトを強制終了するまでの時間を延ばすだけです。MCP の `run_host_tool` 経由の呼び出しは別レイヤーの待機時間を持ち（デフォルト60秒、`MCP_TOOL_TIMEOUT` 未設定時）、ホスト側のスクリプトが60秒を超えて動き続けていても、呼び出し側には失敗したように見えることがあります。スクリプトの `@timeout` がこのMCP側の既定値を超える場合は、`run_host_tool` に `client_timeout_seconds` を渡すか、Bash経由で `hostmcp client --timeout <秒数> ...`（スクリプト自身の `@timeout` に合わせる）にフォールバックしてください。両レイヤーを揃えた具体例は `xcode-test.sh` のヘッダーを参照してください。
+**`@timeout` だけでは足りない場合があります。** これはホスト OS 上でスクリプトを強制終了するまでの時間を延ばすだけです。呼び出し側が結果を待つ時間は、これとは別に決まります。呼び出し側が先に待つのをやめると、スクリプトはホスト上で動き続けますが、結果は失われます。
+
+- **Claude Code で `MCP_TOOL_TIMEOUT` が未設定の場合:** スクリプトの実行中は HostMCP が進捗通知を送るので、Claude Code は待ち続けます。`run_host_tool` で直接呼び出せます。スクリプトの `@timeout` が HostMCP の既定値（`host_access.host_tools.timeout`、60秒）を超えるときは、`client_timeout_seconds` に `@timeout` と同じ値を渡してください。渡さないと、HostMCP は実行を拒否します。
+- **Claude Code で `MCP_TOOL_TIMEOUT` を設定している場合:** その値が呼び出し全体の上限になり、進捗通知では延びません。`client_timeout_seconds` も、呼び出し側が何秒待つかを HostMCP に伝えるだけで、上限は延びません。`@timeout` がそれより長いスクリプトは、Bash のバックグラウンド実行で `hostmcp client --timeout <秒数> ...`（スクリプト自身の `@timeout` に合わせる）を使ってください。MCP 設定のサーバーごとの `timeout` も同じ働きをし、`MCP_TOOL_TIMEOUT` より優先されます。
+
+両方の時間を揃えた具体例は `xcode-test.sh` のヘッダーを参照してください。
 
 詳細: [docs/host-access.md](../../docs/host-access.md)
 
@@ -53,7 +58,9 @@ SHA256 ハッシュで変更を検知するため、**編集のたびに再承�
 | `check-bash-syntax.sh` | ホストの実際のbashで構文チェック（`bash -n`）を実行（読み取り専用） | クロスプラットフォーム（macOS標準のbash 3.2で特に有用） |
 | `xcode-simulator-screenshot.sh` | iOSアプリをビルドしシミュレータにインストール・起動してスクリーンショットを撮影（`--ui-test`で起動画面より先の特定画面も可） | macOSのみ |
 | `restart-simulator.sh` | 全シミュレータデバイスのシャットダウン、および/またはSimulator.appの完全終了・再起動 | macOSのみ |
-| `simulator-app-reset.sh` | シミュレータ全体を再起動せずに、特定の1アプリだけをアンインストール、および/または通知など個別のプライバシー許可をリセット | macOSのみ |
+| `simulator-boot.sh` | シミュレータのデバイス1台をヘッドレスで起動し、準備完了まで待つ（`simulator-app-reset.sh` の前に必要） | macOSのみ |
+| `simulator-app-reset.sh` | シミュレータ全体を再起動せずに、特定の1アプリだけをアンインストール、および/または写真・位置情報など個別のプライバシー許可をリセット。通知の許可は `--uninstall` で行う | macOSのみ |
+| `xcode-simulator-app-run.sh` | iOSアプリをビルドしてシミュレータにインストールし、起動引数つきで起動して、アプリが書く「完了」の印のファイルを待ち、アプリが書いたファイル(例: ログのディレクトリ)をWORKSPACE_DIR配下へコピーする。起動引数で始まるヘッドレスな処理(計測・バッチ実行など)向け | macOSのみ |
 
 ---
 
@@ -445,12 +452,62 @@ Simulator.appも完全終了します（再起動はしません）。シミュ�
 
 ---
 
+## simulator-boot.sh
+
+> **macOS専用。** ホストOSに Xcode / Command Line Tools（`xcrun`）と `jq` が必要です。
+
+シミュレータのデバイス1台をヘッドレスで起動し（Simulator.appのウィンドウは開きません）、
+準備完了まで待ちます。すでに起動済みのデバイスはそのままにします。`--device`を省略すると、
+`simulator-app-reset.sh`や`xcode-test.sh`と同じデバイス（最新のiOS iPhoneシミュレータ）を
+選びます。
+
+> **存在理由。** `simulator-app-reset.sh`は起動中のデバイスにしか使えませんが、デバイスは
+> 通常、実行と実行の間はシャットダウンされています。`xcode-test.sh`の直後にはShutdownに
+> なっていることを確認しています（`xcodebuild`が自分で起動したデバイスを終了しているよう
+> ですが、未確認です）。リセットの前にデバイスを起動する手段がこれです。
+
+> **デバイスは起動したままになります。** メモリとCPUを使い続け、その後の`xcode-test.sh`の
+> 実行後も起動したままになることがあります。シャットダウンするには
+> `restart-simulator.sh --shutdown-only`を使います。ただしこれはMac上で起動中の**全**デバイス
+> が対象です。
+
+```bash
+# 自動選択されたデバイスを起動
+./simulator-boot.sh
+
+# デバイスを指定して起動
+./simulator-boot.sh --device <udid>
+```
+
+このスクリプトは`@timeout: 180`を宣言しています。変更を取り込んだ後は、ホスト上で
+`hostmcp tools sync`を再実行して承認し、呼び出し時は`--timeout 180`（CLI）または
+`client_timeout_seconds: 180`（`run_host_tool`）を渡してください。
+
+---
+
 ## simulator-app-reset.sh
 
-> **macOS専用。** ホストOSに Xcode / Command Line Tools（`xcrun`）が必要です。
+> **macOS専用。** ホストOSに Xcode / Command Line Tools（`xcrun`）と `jq` が必要です。
 
 シミュレータ全体を再起動せずに、特定の1アプリだけをアンインストール、および/または
-通知・カメラ・写真などのプライバシー許可を個別にリセットします。
+写真・位置情報などのプライバシー許可を個別にリセットします。
+
+> **デバイスが起動している必要があります。** Shutdown状態のデバイスでは`simctl uninstall` /
+> `simctl privacy`が失敗するため、このスクリプトは最初にデバイスの状態を確認し、`Booted`で
+> なければエラーで終了します。`simulator-boot.sh`で起動してください。
+
+> **通知の許可は`--uninstall`でリセットします。** `--reset-privacy`が受け付けるのは
+> `xcrun simctl help privacy`が一覧に出すサービスだけで、その一覧はXcodeのバージョンで
+> 異なります。Xcode 26.2では`all`、`calendar`、`contacts-limited`、`contacts`、`location`、
+> `location-always`、`photos-add`、`photos`、`media-library`、`microphone`、`motion`、
+> `reminders`、`siri`で、`notifications`と`camera`は含まれません。
+> `--reset-privacy notifications`は`Operation not permitted`で失敗しました。エラー文は、
+> そのサービスが未対応であることを示していません。通知の許可をリセットするには、
+> `--uninstall`でアプリを削除します。
+>
+> *Xcode 26.2 / macOS 26（Darwin 25、arm64）で2026-11-12に観測した内容です。他のバージョンは
+> 試していません。`--uninstall`してビルドし直した後、通知が未設定であることに依存するUIテストは、
+> 許可状態がリセットされたかのように動作しました。許可状態の値そのものは直接読んでいません。*
 
 > **存在理由。** iOS/iPadOSは通知許可ダイアログの「許可」/「許可しない」といった決定を、
 > アプリのコンテナ内ではなくデバイス側のプライバシーデータベースにbundle ID単位で記憶します。
@@ -463,9 +520,49 @@ Simulator.appも完全終了します（再起動はしません）。シミュ�
 # アプリを完全にアンインストール(このアプリの全プライバシー許可もクリアされる)
 ./simulator-app-reset.sh --bundle-id com.example.MyApp --uninstall
 
-# アプリは残したまま、通知許可ダイアログだけ再度出るようにする
-./simulator-app-reset.sh --bundle-id com.example.MyApp --reset-privacy notifications
+# アプリは残したまま、写真ライブラリの許可ダイアログだけ再度出るようにする
+./simulator-app-reset.sh --bundle-id com.example.MyApp --reset-privacy photos
 
 # 両方を、デバイスを明示して実行
 ./simulator-app-reset.sh --bundle-id com.example.MyApp --device <udid> --uninstall --reset-privacy all
+```
+
+## xcode-simulator-app-run.sh
+
+> **macOS専用。** ホストOSに Xcode（`xcodebuild`、`xcrun`）と `jq` が必要です。
+
+アプリをビルドしてシミュレータにインストールし、**起動引数つきで起動**して、アプリが「完了」の印の
+ファイルを書くまで待ち、アプリが書いたファイル(例: ログのディレクトリ)をデータコンテナから
+`WORKSPACE_DIR`配下へコピーします(コンテナからそれを読めるようにするため)。起動時にヘッドレスな
+処理(計測・バッチ実行など)を行い、結果を`Documents/`に保存するアプリ向けです。
+
+> **存在理由。** `xcode-simulator-screenshot.sh`は引数なしでアプリを起動し、スクリーンショットを
+> 返すだけです。シミュレータ上のアプリの中で処理を始めさせ、その成果物のファイルをコンテナへ
+> 取り戻す手段がありませんでした。
+
+- `--launch-arg <arg>`(繰り返し可)がアプリへ渡されます。`--done-file <path>`と`--collect <path>`は
+  アプリの**データコンテナ**からの相対パスです(例: `Documents/done.txt`、`Documents/logs`)。
+- 起動前に、コンテナ内の`--done-file`と`--collect`のパスを**削除**するため、今回の実行のファイル
+  だけが集まります。タイムアウトやクラッシュの後でもファイルは回収するので、途中までの結果は失われません。
+- `--output`のディレクトリは、空か、まだ存在しない必要があります。そうでなければビルド前にエラーで
+  終了します。スクリプトが中身を消すことはありません。`--output`は`--collect`か`--done-file`と一緒に
+  指定します。どちらもないとコピーするものがないため、エラーになります。
+- 終了コード: `0`完了、`2`印を待ってタイムアウト、`3`印を書く前にアプリが終了(クラッシュの疑い)、
+  それ以外の0でない値(通常は`1`)は、ビルド失敗など、その他のエラーです。
+  実行後に`--collect`のパスが存在しないときや、コピーに失敗したときもエラーで、`1`を返します。
+  タイムアウトやアプリの途中終了も起きていれば、`2`か`3`を返します。
+  起動引数は1つずつ別の引数として渡され、シェルを経由しません。
+- シミュレータ専用です。実機には何もインストールしません。
+- このスクリプトは`@timeout: 1500`を宣言しています。ビルドも含めた実行全体の制限時間です。変更を取り込んだ
+  後は、ホスト上で`hostmcp tools sync`を再実行して承認し、呼び出し時は`--timeout 1500`（CLI）または
+  `client_timeout_seconds: 1500`（`run_host_tool`）を渡してください。
+- `--done-file`の待機は、ファイルを回収できるように、遅くとも制限時間の60秒前に終わります。そのために
+  必要なら、`--wait-timeout`(既定: 900)を自動で短くします。`--wait`の固定の待ち時間は短くしません。
+  もっと長い処理には、`@timeout`の宣言を延ばしてください(上限はHostMCPの`max_tool_timeout`、既定1800秒)。
+
+```bash
+# アプリの自動実行モードを動かし、ログを回収する
+./xcode-simulator-app-run.sh --project myapp/MyApp.xcodeproj --scheme MyApp \
+    --launch-arg -MyAutorun --launch-arg all \
+    --done-file Documents/done.txt --collect Documents/logs --output tmp/run1 --wait-timeout 1200
 ```

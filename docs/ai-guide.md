@@ -110,6 +110,19 @@ export HOSTMCP_SERVER_URL=http://host.docker.internal:9090
 
 ## Updating This Template
 
+### Find the Template Remote
+
+Don't assume `origin` is the template: users may have pointed it at their own repository. Run `git remote -v` and compare with `TEMPLATE_REPO` in `.sandbox/config/template-source.conf`:
+
+| Situation | `<remote>` to use below |
+|---|---|
+| `upstream` points to the template | `upstream` |
+| `origin` points to the template | `origin` |
+| Neither does (created via "Use this template") | `upstream`, after connecting the histories once — follow [updating.md](updating.md#if-you-created-from-the-github-template) Option B, with user approval |
+| Not a Git repository (ZIP download) | None — follow [updating.md](updating.md#if-you-downloaded-the-zip) |
+
+For the "neither" case, if no matching base commit is found, don't merge with `--allow-unrelated-histories` alone: every file that differs would conflict. Work out with the user which release they started from, and use that tag as the base.
+
 ### Detecting Updates
 
 ```bash
@@ -118,20 +131,21 @@ cat .sandbox/.state/update-check
 # Format: <unix_timestamp>:<version>
 
 # Method 2: Git
-git fetch origin main
-git log HEAD..origin/main --oneline
+git fetch <remote> main
+git log HEAD..<remote>/main --oneline
 
 # Method 3: SandboxMCP
-# Use get_update_status tool
+# run_tool("update-check.go"), or:
+go run .sandbox/tools/update-check.go
 ```
 
 ### Update Procedure
 
 1. **Check what changed**
    ```bash
-   git fetch origin main
-   git log HEAD..origin/main --oneline
-   git diff HEAD..origin/main --stat
+   git fetch <remote> main
+   git log HEAD..<remote>/main --oneline
+   git diff HEAD...<remote>/main --stat   # three dots: template changes only
    ```
 
 2. **Identify affected components**
@@ -144,13 +158,15 @@ git log HEAD..origin/main --oneline
    - `.devcontainer/docker-compose.yml`
    - `cli_sandbox/docker-compose.yml`
    - `.claude/settings.json`
+   - `CLAUDE.md` / `GEMINI.md`
 
 4. **Explain changes and risks** to user before applying
 
-5. **Apply the update**
+5. **Apply the update** — Have the user commit their own changes first (check `git status --short`)
    ```bash
-   git pull origin main
+   git pull --no-rebase --no-edit <remote> main
    ```
+   If there are conflicts, keep the user's customizations and confirm the resolution with them.
 
    To update SandboxMCP or HostMCP themselves (independent of this repo's version):
    ```bash
@@ -171,7 +187,7 @@ git log HEAD..origin/main --oneline
 
 ### What You CAN/CANNOT Do
 
-- ✅ Read state files, `git fetch`, `git diff`, `git pull`
+- ✅ Read state files, `git fetch`, `git diff`, `git pull`; `git remote add` and `git merge` with user approval
 - ✅ Rebuild SandboxMCP, build HostMCP client
 - ❌ Rebuild/restart HostMCP server (host OS)
 - ❌ Restart DevContainer, run Docker commands
@@ -244,11 +260,11 @@ Update `allowed_containers` and `exec_whitelist` in the generated `.sandbox/conf
 
 ### Step 4: Update AI configuration
 
-- `.claude/settings.json` — Replace demo deny patterns
+- `.claude/settings.json` — The template ships none. Add deny patterns for the user's secrets to each project's own `.claude/settings.json`; they are merged into the root file at startup (see [Merge Behavior](#claudesettingsjson-merge-behavior))
 - `.aiexclude` / `.geminiignore` — Update secret patterns
-- `CLAUDE.md` — Rewrite project-specific sections
-  - Ask user about `commit-msg.py` / `github-release.py`: keep or remove? customize?
-- `GEMINI.md` — Same updates
+- `CLAUDE.md` — Keep the template text. Put project-specific rules in each project's own `CLAUDE.md`, and workspace-wide notes in a root `PROJECT.md` (create it if missing; `CLAUDE.md` already imports it)
+  - Ask user about the development workflow rules (TDD, `commit-msg.py` / `github-release.py`): keep, remove, or customize? Edit these in place, in every spot they appear: `grep -nE "commit-msg|github-release|TDD" CLAUDE.md GEMINI.md .cursorrules .github/copilot-instructions.md`
+- `GEMINI.md` — Keep the template text. If the user uses Gemini CLI, add an `@./PROJECT.md` line at the end to import the same file.
 
 ### Step 5: Run validation
 
@@ -318,10 +334,11 @@ should link `github.com/<owner>/<repo>#<anchor>` instead):
 
 ### Manual Registration
 
+`startup.sh` installs and registers `sandbox-mcp` automatically. To do it by hand (for Gemini CLI, replace `claude` with `gemini`):
+
 ```bash
-cd /workspace/.sandbox/sandbox-mcp
-make register    # Build and register
-make unregister  # Remove
+claude mcp add sandbox-mcp sandbox-mcp   # Register
+claude mcp remove sandbox-mcp            # Remove
 ```
 
 ### Cost Estimation Workflow
@@ -426,7 +443,7 @@ Display recovery commands in failure summary.
 - `.sandbox/scripts/test-advanced-features.sh` — `confirm_section()` per section
 
 **Verifying changes to scripts that can write to real host files**: Scripts under `host-setup/`/`host-tools/` can write to real locations on the developer's host machine (installed binaries, shell rc files, etc.) — e.g., a test-isolation bug that forgot to isolate `$HOME` could overwrite a developer's real, already-installed `hostmcp` binary with a test mock. Before running such a script (or its test suite) via `run_host_tool` against the real host, first verify it in an isolated copy inside the AI Sandbox container itself:
-1. Copy the script(s) to a scratch directory, preserving the surrounding `.sandbox/` directory structure (e.g. `scripts/_startup_common.sh` must remain reachable via the same relative path) — some scripts silently no-op parts of their behavior if a sourced dependency goes missing, rather than erroring.
+1. Copy the script(s) to a scratch directory, preserving the surrounding `.sandbox/` directory structure (e.g. `init-host-env.sh` runs `install-hostmcp.sh` from its own directory, and hooks source `scripts/_startup_common.sh`) — some scripts silently no-op parts of their behavior if a sourced dependency goes missing, rather than erroring.
 2. Strip the container guard (the `/.dockerenv` / `/workspace`-existence check at the top) from the copy only — never from the real file.
 3. Run the copy inside the container, and diff the container's own real file locations (e.g. `~/go/bin`, `~/.local/bin`) before/after to confirm nothing outside the script's own `mktemp -d` temp dirs was touched.
 4. Only after that passes, run the real script via `run_host_tool` on the actual host.
@@ -476,7 +493,7 @@ A specific bash 3.2 pitfall: a bare `$var` immediately followed by a non-ASCII c
 │   │   ├── search-history.go         # Conversation history search
 │   │   ├── usage-report.go           # Token usage report
 │   │   └── update-check.go           # Template update check
-│   └── sandbox-mcp/          # Sandbox-Tools MCP Server (stdio, Go)
+│   └── sandbox-mcp-setup/    # Startup context scripts run by SandboxMCP
 │
 ├── .devcontainer/          # VS Code Dev Container
 │   ├── docker-compose.yml  # ⚠️ Secret hiding configuration
@@ -489,7 +506,7 @@ A specific bash 3.2 pitfall: a bare `$var` immediately followed by a non-ASCII c
 └── <your-project>/         # Your application code (add here)
 ```
 
-Note: `hostmcp` (https://github.com/YujiSuzuki/hostmcp) is a separate project installed independently on the host OS — it is not a subdirectory of this repo, even though some workspaces clone it alongside `ai-sandbox` for convenience.
+Note: `hostmcp` (https://github.com/YujiSuzuki/hostmcp, installed on the host OS) and `sandbox-mcp` (https://github.com/YujiSuzuki/sandbox-mcp, installed inside the container) are separate projects — they are not subdirectories of this repo, even though some workspaces clone them alongside `ai-sandbox` for convenience.
 
 **Script icons:** 🐳 = container only, 🖥️ = host OS only
 

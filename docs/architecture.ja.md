@@ -316,18 +316,17 @@ SandboxMCPは、プロジェクト固有のスクリプトやツールを自動�
 
 ### 自動登録
 
-SandboxMCP はコンテナ起動時に自動でビルド・登録されます：
+SandboxMCP はコンテナ起動時に自動でインストール・登録されます：
 
 - **DevContainer**: `postStartCommand` で実行
 - **CLI Sandbox**: 起動スクリプト内で実行
 - **Claude Code / Gemini CLI 両対応**: CLIがインストールされていれば登録
 
-手動登録が必要な場合：
+手動登録が必要な場合（Gemini CLI では `claude` を `gemini` に読み替え）：
 
 ```bash
-cd /workspace/.sandbox/sandbox-mcp
-make register    # ビルドして登録
-make unregister  # 登録解除
+claude mcp add sandbox-mcp sandbox-mcp   # 登録
+claude mcp remove sandbox-mcp            # 登録解除
 ```
 
 ### 自作ツールの追加
@@ -456,7 +455,7 @@ AI アシスタントは `list_scripts` でスクリプトを発見し、`get_sc
 ├── 25-undeclared-secrets-diff.sh   ← 未申告シークレットらしきファイルの新規検出を報告
 ├── 30-language.sh                  ← $LANG から導出した応答言語を報告
 ├── 40-hostmcp-host-tools-hint.sh   ← HostMCP未接続時に.sandbox/host-tools/のスクリプトの存在をヒント表示
-└── 50-mcp-tool-timeout.sh          ← Claude Code自身のMCPツール呼び出しタイムアウト（MCP_TOOL_TIMEOUTまたは既定60秒）を報告
+└── 50-mcp-tool-timeout.sh          ← Claude Code自身のMCPツール呼び出しに、MCP_TOOL_TIMEOUTによる上限があるかを報告
 ```
 
 これにより、現在のサンドボックス環境の種類やネストしたリポジトリの状態などを、毎回説明しなくてもAIが把握できるようになります。

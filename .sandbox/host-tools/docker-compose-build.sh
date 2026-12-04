@@ -6,12 +6,12 @@
 # Some images (e.g. a Rust build compiling from scratch) take well over the
 # default 60s host-tools timeout, hence the @timeout override above.
 #
-# Note: @timeout only raises the host-side kill timer. Calling this via MCP's
-#   run_host_tool has its own separate 60s default wait and may still report
-#   an apparent failure on a slow build. Pass client_timeout_seconds to
-#   run_host_tool, or fall back to `hostmcp client --timeout 300 ...` via
-#   Bash — see README.md and xcode-test.sh's header for the two-layer
-#   explanation and a worked example.
+# Note: @timeout only raises the host-side kill timer. How long the caller
+#   waits is a separate layer. When calling this via MCP's run_host_tool, pass
+#   client_timeout_seconds=300 (the same value as @timeout). If MCP_TOOL_TIMEOUT
+#   limits your client to less than that, use `hostmcp client --timeout 300 ...`
+#   via a backgrounded Bash call instead — see README.md and xcode-test.sh's
+#   header for the two-layer explanation and a worked example.
 #
 # Usage:
 #   docker-compose-build.sh <compose-file> [-- <extra docker compose args>]
@@ -25,11 +25,11 @@
 # ---
 # 指定した docker-compose ファイルのイメージをホスト OS 上でビルドする汎用スクリプトです。
 #
-# 注: @timeout はホスト側の強制終了タイマーを延ばすだけです。MCP の
-#   run_host_tool 経由の呼び出しは別レイヤーで既定60秒の待機時間を持ち、
-#   ビルドが遅い場合は失敗したように見えることがあります。run_host_tool に
-#   client_timeout_seconds を渡すか、Bash経由で
-#   `hostmcp client --timeout 300 ...` にフォールバックしてください
+# 注: @timeout はホスト側の強制終了タイマーを延ばすだけです。呼び出し側が
+#   待つ時間は、これとは別に決まります。MCP の run_host_tool で呼び出すときは、
+#   client_timeout_seconds=300（@timeout と同じ値）を渡してください。
+#   MCP_TOOL_TIMEOUT による上限がそれより短い場合は、Bash のバックグラウンド
+#   実行で `hostmcp client --timeout 300 ...` を使ってください
 #   （二層構造の詳細と実例は README.md と xcode-test.sh のヘッダーを参照）。
 
 set -e

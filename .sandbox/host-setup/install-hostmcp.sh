@@ -94,53 +94,6 @@ msg() {
     fi
 }
 
-# Required by _startup_common.sh's fetch_latest_release (called below), which
-# assumes the caller defines this. A no-op here: this script has no --debug flag.
-# _startup_common.sh の fetch_latest_release（下記で使用）が呼び出し元での定義を
-# 前提としているため必要。このスクリプトには --debug フラグがないため no-op。
-debug_log() { :; }
-
-# Reuse the update-check helpers (fetch_latest_release, build_api_url,
-# extract_tag_from_json) already written and tested for sandbox-mcp's update
-# check, for the _check_hostmcp_update feature below — rather than writing a
-# third GitHub-release-polling implementation for that one new call site.
-# This does NOT replace _fetch_hostmcp_version further down: that curl/wget
-# redirect-scraping helper is still the one used by the actual install and
-# no-Go upgrade paths, so two release-polling mechanisms intentionally
-# coexist in this file — one per use case, not one leftover from a partial
-# refactor.
-# sandbox-mcp の更新チェック用に既に実装・テスト済みのヘルパー
-# （fetch_latest_release, build_api_url, extract_tag_from_json）を、下記の
-# _check_hostmcp_update 機能のためだけに再利用する — この1箇所のためだけに
-# 3つ目のGitHubリリース取得ロジックを新たに書かないため。これは後述の
-# _fetch_hostmcp_version を置き換えるものではない: そちらのcurl/wget
-# リダイレクトスクレイピング方式は、実際のインストール処理とGo未導入時の
-# 更新処理で引き続き使われる。つまりこのファイルには2つのリリース取得手段が
-# 意図的に併存している（用途ごとに1つずつであり、リファクタ漏れではない）。
-_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-_COMMON_LIB="$(cd "$_SCRIPT_DIR/.." && pwd)/scripts/_startup_common.sh"
-if [ -f "$_COMMON_LIB" ]; then
-    # shellcheck source=/dev/null
-    source "$_COMMON_LIB"
-fi
-
-HOSTMCP_REPO="YujiSuzuki/hostmcp"
-
-# Restrict fetch_latest_release (called from _check_hostmcp_update below) to
-# stable releases only. Without this it defaults to CHECK_CHANNEL=all, which
-# can return a pre-release as "latest" — but the actual upgrade paths
-# (_fetch_hostmcp_version's /releases/latest redirect, and `go install
-# ...@latest`) only ever resolve to the latest stable release, so a
-# pre-release "latest" would never match what upgrading actually installs,
-# causing the same "update available" prompt to repeat indefinitely.
-# 下記 _check_hostmcp_update から呼ばれる fetch_latest_release を安定版限定にする。
-# これを設定しないとデフォルトの CHECK_CHANNEL=all になり、プレリリースが
-# "最新" として返ることがある。しかし実際の更新経路（_fetch_hostmcp_version の
-# /releases/latest リダイレクト、および `go install ...@latest`）は常に安定版
-# のみを解決するため、プレリリースが「最新」だと通知と実際のインストール結果が
-# 一致せず、「更新があります」の通知が延々と繰り返されてしまう。
-CHECK_CHANNEL="stable"
-
 # SIGINT handler for hostmcp setup / hostmcp セットアップ中の SIGINT ハンドラー
 _hostmcp_sigint_handler() {
     echo ""
@@ -148,15 +101,25 @@ _hostmcp_sigint_handler() {
     _DKMCP_CANCELLED=true
 }
 
-# Fetch latest hostmcp version tag from GitHub Releases
+# Print the version tag of the latest stable hostmcp release on GitHub, or
+# nothing if it cannot be determined. The releases/latest page redirects to the
+# latest release and never to a pre-release, which matches what upgrading
+# installs (`go install ...@latest` or the binary download).
+# The time limits keep the script from hanging when offline.
+# GitHub にある hostmcp の最新安定版のバージョンタグを出力する。分からない場合は何も
+# 出力しない。releases/latest のページは最新リリースへリダイレクトし、プレリリースには
+# 飛ばないので、更新処理（`go install ...@latest` またはバイナリのダウンロード）で入る
+# バージョンと一致する。
+# 時間制限は、オフライン時にスクリプトが長く止まらないようにするため。
 _fetch_hostmcp_version() {
     local version_url version=""
     if command -v curl > /dev/null 2>&1; then
-        version_url=$(curl -fsSL -o /dev/null -w '%{url_effective}' \
+        version_url=$(curl -fsSL --connect-timeout 3 --max-time 5 \
+            -o /dev/null -w '%{url_effective}' \
             "https://github.com/YujiSuzuki/hostmcp/releases/latest" 2>/dev/null) || true
         version=$(printf '%s' "$version_url" | sed 's|.*/tag/||' | tr -d '[:space:]')
     elif command -v wget > /dev/null 2>&1; then
-        version=$(wget --server-response --spider -q \
+        version=$(wget --server-response --spider -q -T 5 -t 1 \
             "https://github.com/YujiSuzuki/hostmcp/releases/latest" 2>&1 \
             | grep -i 'location:' | tail -1 \
             | sed 's|.*/tag/||' | tr -d '[:space:]') || true
@@ -444,13 +407,13 @@ _check_hostmcp_update() {
     hostmcp_path=$(_resolve_hostmcp_bin) || hostmcp_path="?"
 
     # Test seam: same convention as check-sandbox-mcp-updates.py's MOCK_LATEST_VERSION,
-    # so tests don't depend on a real network call or a faked curl+JSON response.
+    # so tests don't depend on a real network call or a faked curl.
     # テスト用フック: check-sandbox-mcp-updates.py の MOCK_LATEST_VERSION と同じ規約。
-    # テストが実ネットワーク呼び出しやcurl+JSONのモックに依存しなくて済む。
+    # テストが実ネットワーク呼び出しやcurlのモックに依存しなくて済む。
     if [ -n "${MOCK_LATEST_VERSION:-}" ]; then
         latest_version="$MOCK_LATEST_VERSION"
     else
-        latest_version=$(fetch_latest_release "$HOSTMCP_REPO" 2>/dev/null) || return 0
+        latest_version=$(_fetch_hostmcp_version)
     fi
     if [ -z "$latest_version" ]; then
         return 0

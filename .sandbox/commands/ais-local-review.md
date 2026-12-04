@@ -142,7 +142,7 @@ Only if no change summary text is available in either case, use the AskUserQuest
      -not -path "*/dist/*" -not -path "*/build/*" -not -path "*/.next/*" -not -path "*/target/*" \
      -not -name "*.min.js" -not -name "*.min.css" \
      -not -name "*.lock" -not -name "*-lock.json" -not -name "*.lockb" -not -name "*.sum" \
-     -size -1M \
+     -not -size +1M \
      2>/dev/null | head -100
    ```
    Cap the combined result across all paths at 100 files (if a single path already returned 100, skip the rest and tell the user the scope was truncated). If no files are found or the user's path was unclear, ask them to specify files or directories directly.
@@ -258,6 +258,7 @@ Collect ALL issues from Step 5 and pass them to a **single Haiku agent** for bat
 Provide the agent with:
 - The full list of issues from all agents
 - The review target code (diff or full files)
+- Related CLAUDE.md contents (needed to verify CLAUDE.md-compliance findings and the "explicitly stated in CLAUDE.md" criteria below)
 - The full text of the False Positive Examples section from this command
 - The scoring criteria below
 - Which mode this review runs in (Git mode or Non-Git mode)
@@ -280,6 +281,7 @@ Launch **one single Sonnet validation agent** and pass it ALL issues that scored
 The validation agent receives:
 - The filtered list of issues (those scoring >= 75)
 - The relevant source code for each issue
+- Related CLAUDE.md contents (needed to verify CLAUDE.md-compliance findings and the documented-intent check in item 2 of the list below)
 - The original agent's reasoning (the Reasoning field from each issue)
 - The full text of the False Positive Examples section from this command
 - Which mode this review runs in (Git mode or Non-Git mode)
@@ -327,13 +329,17 @@ If issues were found:
 <relevant code snippet>
 ```
 
-**Recommendation**: <specific fix suggestion>
+**Why it matters**: <one or two sentences on what goes wrong if this is left as is — describe the problem, not a fix>
+
+(Do NOT include a fix or recommendation here. Fixes are proposed later, one issue at a time, after verification — see Notes.)
 
 (List issues in this order: Impact descending — Critical, then High, Medium, Low — with ties broken by Confidence score descending.)
 
 ### Suggested Order to Address
 
 After the individual issue listing, add a short numbered list (issue ID + a few words) in the same order as above, each with a one-line reason grounded in real-world consequence rather than a restatement of the Impact label — e.g. data loss or incorrect production behavior outranks a broken build/release artifact, which outranks misleading documentation/comments, which outranks a test-coverage gap.
+
+(After listing all issues, end the report by asking the user which issue to start with — default: the first listed — and tell them you will explain it in detail and verify before proposing a fix.)
 
 ---
 
@@ -373,3 +379,5 @@ For DocDrift:
 - Only ever run read-only git subcommands (`branch`, `diff`, `log`, `blame`, `status`). Never run mutating git commands (`commit`, `checkout`, `push`, `stash`, `reset`, etc.), even if asked mid-review — this command's role is strictly read-only.
 - Always include file and line links for each issue
 - Use TodoWrite tool to track progress
+- The review itself proposes no fixes. When the user picks an issue to address, first explain it in detail, then check the callers, related tests, and other code that depends on the affected code, and compare at least two candidate fixes before proposing one. State what was checked, which alternatives were rejected and why, and what remains unverified. Handle one issue at a time.
+- Before showing the exact wording or patch for a chosen fix, follow CLAUDE.md's "Proposing edits" rule: re-read every location to change, search the whole scope for related occurrences (including other places that enumerate or branch on the same kind of thing), check factual claims against their source, and challenge the draft once before showing it.

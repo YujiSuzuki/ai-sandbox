@@ -89,6 +89,8 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -409,8 +411,7 @@ func viewSession(projectDirs []string, sessionPrefix, roleFilter, toolFilter str
 		fmt.Printf("%s── session: %s ──%s\n\n", colorCyan, sessionID, colorReset)
 	}
 
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 1024*1024), 10*1024*1024)
+	scanner := newLineScanner(f)
 
 	jsonEntries := []SessionEntry{}
 	shown := 0
@@ -589,6 +590,19 @@ func findProjectDirs(claudeDir, project string) []string {
 	return dirs
 }
 
+// newLineScanner returns a line scanner with no practical line length limit.
+// A Scanner stops at the first line over its limit, hiding the rest of the file,
+// and one JSONL line can be very large (e.g. embedded images or tool output).
+// The buffer starts at 1MB and grows only when a longer line appears.
+// 行の長さに実質的な上限を設けない Scanner を返す。Scanner は上限を超える行で
+// 停止し、以降の行も読まれなくなる。JSONL は画像やツール出力で1行が巨大になりうる。
+// バッファは1MBから始まり、長い行があるときだけ拡張される。
+func newLineScanner(r io.Reader) *bufio.Scanner {
+	scanner := bufio.NewScanner(r)
+	scanner.Buffer(make([]byte, 0, 1024*1024), math.MaxInt)
+	return scanner
+}
+
 func searchFile(path string, re *regexp.Regexp, roleFilter, toolFilter string, after, before time.Time, contextChars int, humanOnly bool) ([]Match, int) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -600,8 +614,7 @@ func searchFile(path string, re *regexp.Regexp, roleFilter, toolFilter string, a
 	var matches []Match
 	entries := 0
 
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 1024*1024), 10*1024*1024) // up to 10MB per line
+	scanner := newLineScanner(f)
 
 	for scanner.Scan() {
 		line := scanner.Bytes()
@@ -948,8 +961,7 @@ func listAllSessions(projectDirs []string, after, before time.Time) {
 				continue
 			}
 
-			scanner := bufio.NewScanner(f)
-			scanner.Buffer(make([]byte, 0, 1024*1024), 10*1024*1024)
+			scanner := newLineScanner(f)
 
 			si := SessionInfo{
 				ID:       strings.TrimSuffix(filepath.Base(path), ".jsonl"),
@@ -1191,8 +1203,7 @@ func runStats(projectDirs []string, after, before time.Time, daily, csvOut, tsvO
 				continue
 			}
 
-			scanner := bufio.NewScanner(f)
-			scanner.Buffer(make([]byte, 0, 1024*1024), 10*1024*1024)
+			scanner := newLineScanner(f)
 
 			for scanner.Scan() {
 				var entry Entry

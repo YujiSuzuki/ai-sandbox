@@ -289,13 +289,17 @@ Issues with confidence >= 75:
 <relevant code snippet>
 ```
 
-**Recommendation**: <specific fix suggestion>
+**Why it matters**: <one or two sentences on the plausible attack path and its impact — describe the problem, not a fix>
+
+(Do NOT include a fix or recommendation here. Fixes are proposed later, one issue at a time, after verification — see Notes.)
 
 ### Medium / Low Issues
 
 Issues with confidence 50-74:
 
 (Same format as above)
+
+(After listing all issues, end the report by asking the user which issue to start with — default: the first listed — and tell them you will explain it in detail and verify before proposing a fix.)
 
 ---
 
@@ -328,3 +332,5 @@ For Git mode only:
 - Always include file and line links for each issue
 - Use TodoWrite tool to track progress
 - Focus on actionable findings, not security best practice lectures
+- The review itself proposes no fixes. When the user picks an issue to address, first explain it in detail, then check the callers, related tests, and other code that depends on the affected code, and compare at least two candidate fixes before proposing one. State what was checked, which alternatives were rejected and why, and what remains unverified. Handle one issue at a time.
+- Before showing the exact wording or patch for a chosen fix, follow CLAUDE.md's "Proposing edits" rule: re-read every location to change, search the whole scope for related occurrences (including other places that enumerate or branch on the same kind of thing), check factual claims against their source, and challenge the draft once before showing it.

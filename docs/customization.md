@@ -10,40 +10,47 @@ There are three ways to get started with this project. Choose the one that fits 
 
 ## How to Get This Project
 
-| Method | GitHub account | How to update |
+| Method | GitHub account | Taking in updates |
 |---|---|---|
-| **Use this template** | Required | See [Updating Guide](updating.md) |
-| **git clone** | Not required | `git pull origin main` |
+| **git clone** (recommended) | Not required | Git merges updates while keeping your changes |
+| **Use this template** | Required | Histories aren't connected, so the first update needs extra setup |
 | **ZIP download** | Not required | Download new ZIP, apply changes manually |
 
-### Option 1: Use as a GitHub Template (recommended)
+With any method, you'll be notified at AI Sandbox startup when a new release is available. See the [Updating Guide](updating.md) for how to update.
 
-On GitHub, click **"Use this template"** → **"Create a new repository"**.
-
-The created repository will have:
-- All template files (without this repo's commit history)
-- A fresh Git history
-- Independent from upstream (no automatic sync)
-
-Then clone your new repository:
-
-```bash
-git clone https://github.com/your-username/your-new-repo.git
-cd your-new-repo
-```
-
-Since template repositories have no automatic upstream connection, an **update notification feature** is included. It checks for new GitHub releases at AI Sandbox startup. See [Updating Guide](updating.md) for how to apply updates.
-
-### Option 2: Direct Clone
-
-If you want to track upstream changes directly with Git (e.g., for contributing):
+### Option 1: git clone (recommended)
 
 ```bash
 git clone https://github.com/YujiSuzuki/ai-sandbox.git
 cd ai-sandbox
 ```
 
-Updates are available via `git pull origin main`.
+Your own projects can live inside it as separate Git repositories, so you don't need to host the sandbox itself on your GitHub account.
+
+**To keep it on your own GitHub (e.g. to share with a team):**
+
+Right after cloning, `origin` is the original repository, so you can't push your settings to it. Create an empty repository on GitHub (without a README) and switch `origin` to it:
+
+```bash
+git remote rename origin upstream
+git remote add origin https://github.com/your-username/your-repo.git
+git push -u origin main
+```
+
+The original repository stays available as `upstream`, so you can keep taking in updates.
+
+### Option 2: Use as a GitHub Template
+
+Suited to cases where you rarely take in template updates, or want to start from a fresh Git history.
+
+On GitHub, click **"Use this template"** → **"Create a new repository"**, then clone the repository you created:
+
+```bash
+git clone https://github.com/your-username/your-new-repo.git
+cd your-new-repo
+```
+
+The new repository doesn't include this repository's commit history. To take in updates, you need to connect the histories once ([steps](updating.md#if-you-created-from-the-github-template)).
 
 ### Option 3: ZIP Download
 
@@ -55,7 +62,7 @@ Note: With this method, you'll need to download a new ZIP and manually apply cha
 
 ## Project Customization
 
-Whether you used the template or cloned directly, follow these steps to customize the environment.
+Whichever method you used, follow these steps to customize the environment.
 
 ### AI-assisted setup
 
@@ -210,19 +217,43 @@ Edit these files so AI assistants correctly understand your project structure an
 
 If subprojects already have `.claude/settings.json`, they are auto-merged at AI Sandbox startup (`merge-claude-settings.py`). No need to create new ones.
 
-**Files that need editing:**
+**Files to edit as needed:**
 
 | File | Content | Action |
 |------|---------|--------|
-| `CLAUDE.md` | Project description for Claude Code | Remove demo-specific content, rewrite for your project |
-| `GEMINI.md` | Project description for Gemini Code Assist | Same as above |
+| `CLAUDE.md` | Shared sandbox rules for Claude Code | Keep mostly as is; put your own content in separate files (see below) |
+| `GEMINI.md` | Shared sandbox rules for Gemini | Same as above |
 | `.aiexclude` | Gemini Code Assist secret patterns | Add your secret paths as needed |
 | `.geminiignore` | Gemini CLI secret patterns | Same as above |
 
 **CLAUDE.md / GEMINI.md editing guidelines:**
 
-- **Keep**: HostMCP MCP Tools usage, security architecture overview, environment separation (What Runs Where)
-- **Rewrite**: Project structure, Common Tasks examples for your project
+The root `CLAUDE.md` holds rules that apply to any project, such as how to handle hidden secrets and how to use HostMCP. Rewriting it makes conflicts more likely when you update the template, so put your own content in these places instead:
+
+| What you want to write | Where to put it |
+|---|---|
+| Project-specific rules (tech stack, how to run tests, etc.) | Each project's own `CLAUDE.md` (e.g. `my-api/CLAUDE.md`) |
+| Workspace-wide notes (how the projects relate, etc.) | Create `PROJECT.md` in the root (`CLAUDE.md` imports it automatically) |
+| Personal notes (not committed to Git) | Create `CLAUDE.local.md` in the root (loaded automatically) |
+| Changes to the development workflow (TDD, commit steps, etc.) | Edit the root `CLAUDE.md` directly |
+
+Workflow rules are the one thing to edit in place: writing the opposite rule in another file would give the AI contradictory instructions.
+
+The same rules appear in several places in `CLAUDE.md` and in the files for other AI tools. Changing only some of them leaves old rules behind, so search for them and update every file for the AI tools you use:
+
+```bash
+grep -nE "commit-msg|github-release|TDD" CLAUDE.md GEMINI.md .cursorrules .github/copilot-instructions.md
+```
+
+**How `PROJECT.md` gets loaded:**
+
+The root `CLAUDE.md` already ends with an `@PROJECT.md` line. `@filename` is an official Claude Code feature for importing another file. If you don't create `PROJECT.md`, the line is ignored. To check whether it was loaded, run `/context all` in Claude Code and look at the "Memory files" list.
+
+`GEMINI.md` does not include this line. To load `PROJECT.md` in Gemini CLI as well, add `@./PROJECT.md` at the end of `GEMINI.md`.
+
+See the official documentation for details:
+- Claude Code: [Import additional files](https://code.claude.com/docs/en/memory#import-additional-files)
+- Gemini CLI: [Memory Import Processor](https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/memport.md)
 
 ### Plugins for multi-repo setups
 
@@ -255,7 +286,7 @@ cat your-api/.env
 - [ ] Apply same configuration in `cli_sandbox/docker-compose.yml`
 - [ ] Set container names in `hostmcp.yaml`
 - [ ] Set allowed commands in `hostmcp.yaml`
-- [ ] Edit `CLAUDE.md` / `GEMINI.md` for your project
+- [ ] Write your project's rules in each project's `CLAUDE.md` or in `PROJECT.md` (if needed)
 - [ ] Add secret paths to `.aiexclude` / `.geminiignore` (if needed)
 - [ ] Rebuild DevContainer
 - [ ] Verify secret files are hidden

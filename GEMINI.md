@@ -127,10 +127,11 @@ If HostMCP MCP tools are not available, proactively check registration and offer
 
 If `--check` returns 1 (not registered), offer to run `setup-hostmcp.py` for the user.
 If `--check` returns 2 (registered but offline), troubleshoot in this order:
-1. **Check VS Code Ports panel** — stop forwarding port 18080 if listed (most common cause)
-2. **Verify HostMCP is running on host**: `curl http://localhost:18080/health`
-3. **Try MCP Reconnect** in your AI tool's MCP panel/command
-4. **Restart VS Code completely** (Cmd+Q → reopen)
+1. **Find the configured port** — read `server.port` from `.sandbox/config/hostmcp.yaml` (defaults to 18080 if unset)
+2. **Check VS Code Ports panel** — stop forwarding that port if listed (most common cause)
+3. **Verify HostMCP is running on host**: `curl http://localhost:<port>/health` (using the port from step 1)
+4. **Try MCP Reconnect** in your AI tool's MCP panel/command
+5. **Restart VS Code completely** (Cmd+Q → reopen)
 
 For HostMCP setup and troubleshooting, see [docs/ai-guide.md](docs/ai-guide.md#hostmcp-setup-and-troubleshooting).
 
@@ -157,7 +158,7 @@ Its tools appear with the `mcp__sandbox-mcp__` prefix once connected — treat t
 
 ```
 /workspace/
-├── .sandbox/          # Infrastructure (scripts, tools, sandbox-mcp, host-tools)
+├── .sandbox/          # Infrastructure (scripts, tools, commands, host-tools)
 ├── .devcontainer/     # VS Code DevContainer (secret hiding config)
 ├── cli_sandbox/       # CLI environment (backup)
 └── <your-project>/    # Your application code

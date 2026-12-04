@@ -67,6 +67,10 @@ secrets/
 .claude.json
 .claude.json.backup
 
+# Personal notes for Claude Code (shared notes go in PROJECT.md)
+# Claude Code 用の個人メモ（共有する内容は PROJECT.md に書く）
+CLAUDE.local.md
+
 # Gemini CLI
 # https://github.com/google-gemini/gemini-cli
 # Personal settings - use .gemini/settings.json.example as template

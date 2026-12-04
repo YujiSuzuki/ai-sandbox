@@ -27,7 +27,12 @@ Changes are detected via SHA256 hash, so **re-approval is required after every e
 
 If a script declares its own timeout (`# @timeout: <seconds>` in its header — see `xcode-test.sh`), `hostmcp tools sync` always shows that declaration before asking for approval, so review it there before typing `y`.
 
-**`@timeout` is not the only timeout layer.** It only raises how long HostMCP lets the script run on the host OS before force-killing it. Calling the script via MCP's `run_host_tool` is a separate layer with its own default wait (60s unless `MCP_TOOL_TIMEOUT` is set) — it can report an apparent failure even though the host-side script keeps running past 60s. When a script's `@timeout` exceeds that MCP default, either pass `client_timeout_seconds` to `run_host_tool`, or fall back to `hostmcp client --timeout <seconds> ...` (matching the script's own `@timeout`) via Bash. See `xcode-test.sh`'s header for a worked example of both layers together.
+**`@timeout` is not the only timeout layer.** It only raises how long HostMCP lets the script run on the host OS before force-killing it. How long the caller waits for the result is a separate layer. If the caller gives up first, the script keeps running on the host, but its result is lost.
+
+- **Claude Code, `MCP_TOOL_TIMEOUT` not set:** HostMCP sends progress notifications while the script runs, so Claude Code keeps waiting and you can call `run_host_tool` directly. If the script's `@timeout` exceeds HostMCP's default (`host_access.host_tools.timeout`, 60s), pass `client_timeout_seconds` with the same value as `@timeout`; HostMCP refuses to run the script otherwise.
+- **Claude Code, `MCP_TOOL_TIMEOUT` set:** that value limits the whole call, and progress notifications do not extend it. Neither does `client_timeout_seconds`, which only tells HostMCP how long the caller will wait. For a script whose `@timeout` is longer, use `hostmcp client --timeout <seconds> ...` (matching the script's own `@timeout`) via a backgrounded Bash call. A per-server `timeout` in the MCP settings works the same way and takes precedence over `MCP_TOOL_TIMEOUT`.
+
+See `xcode-test.sh`'s header for a worked example of both layers together.
 
 Details: [docs/host-access.md](../../docs/host-access.md)
 
@@ -53,7 +58,9 @@ Details: [docs/host-access.md](../../docs/host-access.md)
 | `check-bash-syntax.sh` | Bash syntax check (`bash -n`) run under the host's real bash (read-only) | Cross-platform (most useful on macOS's bundled bash 3.2) |
 | `xcode-simulator-screenshot.sh` | Build, install, and launch an iOS app on a Simulator, then capture a screenshot (or, via `--ui-test`, a specific screen beyond the launch screen) | macOS only |
 | `restart-simulator.sh` | Shut down all Simulator devices and/or fully quit + reopen Simulator.app | macOS only |
-| `simulator-app-reset.sh` | Uninstall one app from a Simulator device and/or reset one of its privacy grants (e.g. notifications), without restarting the whole Simulator | macOS only |
+| `simulator-boot.sh` | Boot one Simulator device headlessly and wait until it is ready (needed before `simulator-app-reset.sh`) | macOS only |
+| `simulator-app-reset.sh` | Uninstall one app from a Simulator device and/or reset one of its privacy grants (e.g. photos, location), without restarting the whole Simulator. Notification permission: use `--uninstall` | macOS only |
+| `xcode-simulator-app-run.sh` | Build an iOS app, install it on a Simulator, launch it with launch arguments, wait for a "done" marker file the app writes, and copy the files it wrote (e.g. a log directory) under WORKSPACE_DIR. For headless jobs triggered by a launch argument (measurements, batch runs) | macOS only |
 
 ---
 
@@ -447,12 +454,62 @@ from Xcode doesn't clear it.
 
 ---
 
+## simulator-boot.sh
+
+> **macOS only.** Requires Xcode / Command Line Tools (`xcrun`) and `jq` on the host OS.
+
+Boots one Simulator device headlessly (Simulator.app's window is not opened) and waits
+until it is ready. A device that is already booted is left as it is. Without `--device`
+it picks the same device as `simulator-app-reset.sh` and `xcode-test.sh` (the latest
+available iOS iPhone simulator).
+
+> **Why this exists.** `simulator-app-reset.sh` only works on a booted device, and a device
+> is usually Shutdown between runs — right after `xcode-test.sh` it was observed to be
+> Shutdown (`xcodebuild` seems to shut down a device it booted itself; not confirmed).
+> This is how to bring the device up before a reset.
+
+> **The device stays booted.** It keeps using memory and CPU, and may stay booted after
+> a later `xcode-test.sh` run. To shut it down, use `restart-simulator.sh --shutdown-only`
+> — which shuts down **all** booted devices on this Mac.
+
+```bash
+# Boot the auto-selected device
+./simulator-boot.sh
+
+# Boot a specific device
+./simulator-boot.sh --device <udid>
+```
+
+This script declares `@timeout: 180`. After pulling a change to it, re-run
+`hostmcp tools sync` on the host to approve it, and pass `--timeout 180` (CLI) or
+`client_timeout_seconds: 180` (`run_host_tool`) when calling it.
+
+---
+
 ## simulator-app-reset.sh
 
-> **macOS only.** Requires Xcode / Command Line Tools (`xcrun`) on the host OS.
+> **macOS only.** Requires Xcode / Command Line Tools (`xcrun`) and `jq` on the host OS.
 
 Uninstalls one app from a Simulator device and/or resets one of its privacy permission
-grants (notifications, camera, photos, ...), without restarting the whole Simulator.
+grants (photos, location, ...), without restarting the whole Simulator.
+
+> **The device must be booted.** `simctl uninstall` / `simctl privacy` fail on a Shutdown
+> device, so this script checks the state first and exits with an error if the device is
+> not `Booted`. Boot it with `simulator-boot.sh`.
+
+> **Notification permission: use `--uninstall`.** `--reset-privacy` only accepts the
+> services that `xcrun simctl help privacy` lists, and that list depends on the Xcode
+> version. On Xcode 26.2 it is `all`, `calendar`, `contacts-limited`, `contacts`,
+> `location`, `location-always`, `photos-add`, `photos`, `media-library`, `microphone`,
+> `motion`, `reminders` and `siri` — `notifications` and `camera` are not in it.
+> `--reset-privacy notifications` failed there with `Operation not permitted`; the error
+> text does not say that the service is unsupported. To reset the notification
+> permission, remove the app with `--uninstall`.
+>
+> *Observed on Xcode 26.2 / macOS 26 (Darwin 25, arm64) on 2026-11-12; other versions were
+> not tried. After `--uninstall` and a fresh build, a UI test that depends on the
+> notification permission being undetermined behaved as if it had been reset — the
+> permission value itself was not read directly.*
 
 > **Why this exists.** iOS/iPadOS remembers a permission decision (e.g. "Allow"/"Don't
 > Allow" on the notification prompt) per bundle ID in the device's privacy database, not
@@ -467,9 +524,51 @@ grants (notifications, camera, photos, ...), without restarting the whole Simula
 # Uninstall the app entirely (also clears every privacy grant for it)
 ./simulator-app-reset.sh --bundle-id com.example.MyApp --uninstall
 
-# Keep the app installed, just re-arm the notification permission prompt
-./simulator-app-reset.sh --bundle-id com.example.MyApp --reset-privacy notifications
+# Keep the app installed, just re-arm the photo library permission prompt
+./simulator-app-reset.sh --bundle-id com.example.MyApp --reset-privacy photos
 
 # Both at once, on a specific device
 ./simulator-app-reset.sh --bundle-id com.example.MyApp --device <udid> --uninstall --reset-privacy all
+```
+
+## xcode-simulator-app-run.sh
+
+> **macOS only.** Requires Xcode (`xcodebuild`, `xcrun`) and `jq` on the host OS.
+
+Builds an app, installs it on a Simulator, **launches it with launch arguments**, waits until the
+app writes a "done" marker file, then copies the files the app wrote (e.g. a log directory) from its
+data container to a path under `WORKSPACE_DIR`, where the container can read them. Use it for apps
+that run a headless job at launch (a measurement, a batch run) and save the results to `Documents/`.
+
+> **Why this exists.** `xcode-simulator-screenshot.sh` launches an app with no arguments and only
+> returns a screenshot. There was no way to start a job inside an app on the Simulator and get the
+> files it produces back to the container.
+
+- `--launch-arg <arg>` (repeatable) is passed to the app. `--done-file <path>` and `--collect <path>`
+  are relative to the app's **data container** (e.g. `Documents/done.txt`, `Documents/logs`).
+- Before launch, the `--done-file` and `--collect` paths in the container are **deleted**, so only this
+  run's files are collected. Files are still collected after a timeout or a crash, so partial results
+  are not lost.
+- The `--output` directory must be empty or not exist yet; otherwise the script stops before building.
+  It never clears that directory itself. `--output` needs `--collect` or `--done-file`; without them
+  nothing is copied, and passing it is an error.
+- Exit codes: `0` done, `2` timed out waiting for the marker, `3` the app exited before writing it
+  (crash?), any other non-zero value (normally `1`): other error, such as a failed build.
+  If the `--collect` path does not exist after the run or a copy fails, that is an error too: `1`, or
+  `2` / `3` if the run also timed out or the app exited early.
+  Launch arguments are passed as separate arguments, never through a shell.
+- Simulator only. It does not install anything on a real device.
+- The script declares `@timeout: 1500`, which covers the whole run including the build. After pulling a
+  change to it, re-run `hostmcp tools sync` on the host to approve it, and pass `--timeout 1500` (CLI) or
+  `client_timeout_seconds: 1500` (`run_host_tool`) when calling it.
+- Waiting for `--done-file` ends 60 seconds before that limit at the latest, so that the files can still be
+  collected. If needed, `--wait-timeout` (default: 900) is reduced for this. A fixed `--wait` is not reduced.
+  For longer jobs, raise the `@timeout` declaration (HostMCP's `max_tool_timeout`, 1800s by default, is the
+  ceiling).
+
+```bash
+# Run the app's autorun mode and collect its logs
+./xcode-simulator-app-run.sh --project myapp/MyApp.xcodeproj --scheme MyApp \
+    --launch-arg -MyAutorun --launch-arg all \
+    --done-file Documents/done.txt --collect Documents/logs --output tmp/run1 --wait-timeout 1200
 ```

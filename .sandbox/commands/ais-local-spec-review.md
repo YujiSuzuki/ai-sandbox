@@ -288,13 +288,17 @@ Output the final report in this format:
 <relevant excerpt from the spec document>
 ```
 
-**Recommendation**: <concrete, actionable suggestion — e.g., "Add ⚠️ and note that this requires official API doc confirmation before implementation">
+**Why it matters**: <one or two sentences on what an implementer would get wrong or be blocked by — describe the problem, not a fix>
+
+(Do NOT include a fix or recommendation here. Fixes are proposed later, one issue at a time, after verification — see Notes.)
 
 (List issues in this order: Impact descending — Critical, then High, Medium, Low — with ties broken by Confidence score descending.)
 
 ### Suggested Order to Address
 
 After the individual issue listing, add a short numbered list (issue number + a few words) in the same order as above, each with a one-line reason grounded in real-world consequence rather than a restatement of the Impact label — e.g. a circular dependency or contradictory decision that blocks implementation from starting at all outranks an internal inconsistency that would cause an implementer to build the wrong thing, which outranks a completeness gap that would surface as rework partway through, which outranks a cross-document terminology mismatch or missing ⚠️ marker.
+
+End the report by asking the user which issue to start with (default: the first in the order above), and tell them you will explain it in detail and verify before proposing a fix.
 
 ---
 
@@ -324,4 +328,6 @@ Do NOT flag as issues:
 - Do not use the gh command
 - Do not read source code files speculatively — only read a file if a spec explicitly names it and checking it is necessary
 - Always cite the specific file, section, and line range for each issue
+- The review itself proposes no fixes. When the user picks an issue to address, first explain it in detail, then check the other sections/documents that mention the same item (and any repository code the fix depends on) and compare at least two candidate fixes before proposing one. State what was checked, which alternatives were rejected and why, and what remains unverified. Handle one issue at a time.
+- Before showing the exact wording or patch for a chosen fix, follow CLAUDE.md's "Proposing edits" rule: re-read every location to change, search the whole scope for related occurrences (including other places that enumerate or branch on the same kind of thing), check factual claims against their source, and challenge the draft once before showing it.
 - Use TodoWrite to track progress through steps

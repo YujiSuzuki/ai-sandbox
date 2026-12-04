@@ -1,5 +1,14 @@
 # AI Sandbox Environment with HostMCP - Context for AI Assistants
 
+<!--
+Using this template for your own project? Keep this file mostly as is, so template updates merge cleanly.
+- Project-specific rules: each project's own CLAUDE.md
+- Workspace-wide notes: create PROJECT.md next to this file (already imported at the end)
+- Personal notes (not committed): CLAUDE.local.md, loaded automatically
+- Development workflow rules (TDD, commit steps, etc.): edit them here directly, everywhere they appear (also in GEMINI.md etc. if you use them)
+Details: docs/customization.md (Japanese: docs/customization.ja.md)
+-->
+
 > **Language policy:** This file must be written in English. AI assistants adding or editing content here should always use English.
 
 This document provides essential behavioral rules for AI assistants. For detailed reference, see [docs/ai-guide.md](docs/ai-guide.md).
@@ -48,6 +57,13 @@ Files hidden by Docker volume mounts appear empty or missing. Before reporting "
 - **Japanese documentation:** Write naturally in Japanese, don't translate directly from English. Prioritize clarity over literal accuracy.
 - **Host OS test scripts:** Display impact/risk/recovery info before execution. See [docs/ai-guide.md](docs/ai-guide.md#host-os-test-scripts).
 - **Meaningful tests:** Tests must exercise real code paths, not duplicate logic. See [docs/ai-guide.md](docs/ai-guide.md#writing-meaningful-tests).
+- **Proposing edits:** Before showing the exact wording or patch for a change (docs or code):
+  1. Re-read the current text of every location you will change — don't quote from memory.
+  2. Search the whole scope for every other occurrence of the old wording **and** every place that enumerates, branches on, or displays the same kind of thing (e.g. the other failure reasons, states, or error types a new value would join). List all locations found.
+  3. Check each factual claim in the new wording against its source, or mark it unverified.
+  4. Challenge your own draft once (what is missing? what contradicts another section?) and revise before showing it.
+
+  Show the location list, current → proposed text, and what was checked. Don't wait for "is this the best?" to do this review.
 
 ---
 
@@ -178,7 +194,7 @@ For adding custom tools/scripts and cost estimation workflow, see [docs/ai-guide
 
 ```
 /workspace/
-├── .sandbox/          # Infrastructure (scripts, tools, sandbox-mcp, host-tools)
+├── .sandbox/          # Infrastructure (scripts, tools, commands, host-tools)
 ├── .devcontainer/     # VS Code DevContainer (⚠️ secret hiding config)
 ├── cli_sandbox/       # CLI environment (backup, ⚠️ secret hiding config)
 └── <your-project>/    # Your application code
@@ -242,3 +258,9 @@ For more details, see:
 - [README.md](README.md) — User documentation
 - [hostmcp/README.md](https://raw.githubusercontent.com/YujiSuzuki/hostmcp/refs/heads/main/README.md) — HostMCP details (raw URL: this file is AI-facing and raw.githubusercontent.com fetches more reliably than the rendered page; human-facing docs should link `github.com/<owner>/<repo>#<anchor>` instead — do not copy this raw-URL pattern into README.md or docs/*.md)
 - [docs/ai-guide.md](docs/ai-guide.md) — AI reference guide
+
+---
+
+## This Workspace
+
+@PROJECT.md

@@ -536,7 +536,7 @@ fi
 exit 0
 DEOF
     chmod +x "$mb/hostmcp"
-    # Force fetch_latest_release to fail deterministically, so
+    # Force _fetch_hostmcp_version to fail deterministically, so
     # _check_hostmcp_update no-ops silently instead of inserting a
     # reinstall/update prompt that would shift this test's piped port-select
     # answers out of sync with the questions they're meant to answer.
@@ -765,7 +765,7 @@ test_interactive_hostmcp_init_invalid_port_string() {
     # _setup_hostmcp_mocks' default fake hostmcp doesn't handle `version`, and
     # a real GitHub fetch could flakily insert an update/reinstall prompt
     # that shifts this test's piped port-select answers out of sync. Give it
-    # a version and force fetch_latest_release to fail deterministically so
+    # a version and force _fetch_hostmcp_version to fail deterministically so
     # _check_hostmcp_update no-ops silently.
     cat > "$mb/hostmcp" << 'DEOF'
 #!/bin/bash
@@ -1754,76 +1754,75 @@ VEOF
     export HOME="$_VERSIONED_MOCK_FAKE_HOME"
 }
 
-# Regression test for the A2-1 code-review finding: _check_hostmcp_update
-# must query GitHub's stable-only release channel, not the library default
-# ("all", which can surface pre-releases). Without CHECK_CHANNEL=stable set,
-# this function's notion of "latest" could point at a pre-release that the
-# actual upgrade paths (_fetch_hostmcp_version's /releases/latest redirect,
-# and `go install ...@latest`) can never resolve to — producing an
-# "update available" prompt that never goes away, since accepting it always
-# reinstalls the same stable version instead of the announced one.
-# This test asserts the actual URL queried by curl, not just a mocked
-# version string, so it can't be satisfied by MOCK_LATEST_VERSION alone
-# (which bypasses fetch_latest_release, and with it build_api_url's channel
-# selection, entirely).
+# Runs the update check without MOCK_LATEST_VERSION, so that the code which asks
+# GitHub for the latest version is exercised too. A failed lookup is treated as
+# "no update available", so if that code breaks, nothing but this test notices.
 #
-# コードレビュー指摘 A2-1 の回帰テスト: _check_hostmcp_update は GitHub の
-# 安定版限定チャンネルを問い合わせる必要があり、ライブラリのデフォルト
-# （"all" — プレリリースを含みうる）のままではいけない。CHECK_CHANNEL=stable が
-# 設定されていないと、この関数が言う「最新」がプレリリースを指す可能性があり、
-# 実際の更新経路（_fetch_hostmcp_version の /releases/latest リダイレクト、
-# `go install ...@latest`）ではそのバージョンに到達できない — 結果として
-# 「更新があります」の通知が、承諾しても常に同じ安定版が再インストールされる
-# だけで、消えなくなってしまう。このテストはモックしたバージョン文字列ではなく
-# curl が実際に問い合わせた URL を検証するため、fetch_latest_release ごと
-# （build_api_url のチャンネル選択も含めて）バイパスしてしまう
-# MOCK_LATEST_VERSION だけでは満たせない。
-test_update_check_queries_stable_channel_only() {
+# It also checks which URL is requested. The lookup must be limited to stable
+# releases, because upgrading (`go install ...@latest` or the binary download)
+# only ever installs the latest stable release. If a pre-release were announced
+# as the latest, the notice would come back after every upgrade.
+#
+# MOCK_LATEST_VERSION を使わずに更新チェックを実行し、GitHub に最新バージョンを
+# 問い合わせる処理も通す。問い合わせの失敗は「更新なし」として扱われるため、この処理が
+# 壊れても、気づけるのはこのテストだけである。
+#
+# 問い合わせ先のURLも確認する。更新処理（`go install ...@latest` またはバイナリの
+# ダウンロード）が入れるのは常に最新の安定版なので、問い合わせも安定版に限る必要が
+# ある。プレリリースを最新として通知すると、更新しても同じ通知が出続けてしまう。
+test_update_check_fetches_latest_stable_version() {
     echo ""
-    echo "=== Test: update check queries the stable-only GitHub API endpoint ==="
+    echo "=== Test: update check fetches the latest stable version from GitHub ==="
 
     setup
     local fp mb
     _setup_versioned_hostmcp_mock fp "v1.0.0"
     mb=$(mktemp -d)
 
-    local url_log
-    url_log=$(mktemp)
+    local args_log
+    args_log=$(mktemp)
 
-    # Fake curl: logs the requested URL, returns a minimal valid JSON body
-    # and HTTP 200 regardless of endpoint shape (object for /releases/latest,
-    # array for /releases?per_page=1) — this test only cares which URL was
-    # requested, not how the response is parsed.
-    # 偽の curl: 問い合わせられたURLを記録し、エンドポイントの形（
-    # /releases/latest はオブジェクト、/releases?per_page=1 は配列）に関わらず
-    # 最小限の有効なJSONとHTTP 200を返す — このテストが検証するのはどのURLが
-    # 問い合わせられたかのみで、レスポンスの解析方法ではない。
+    # Fake curl: logs its arguments and, like the real releases/latest page,
+    # "redirects" to the latest release by reporting its URL as the final one.
+    # 偽の curl: 引数を記録し、実際の releases/latest と同じように最新リリースへ
+    # 「リダイレクト」して、そのURLを最終的なURLとして返す。
     cat > "$mb/curl" << CURLEOF
 #!/bin/bash
-out_file=""
-prev=""
-url=""
-for arg in "\$@"; do
-    [ "\$prev" = "-o" ] && out_file="\$arg"
-    prev="\$arg"
-    url="\$arg"
-done
-echo "\$url" >> "$url_log"
-[ -n "\$out_file" ] && printf '{"tag_name": "v1.0.0"}' > "\$out_file"
-echo "200"
+echo "\$*" >> "$args_log"
+case "\$*" in
+    *https://github.com/YujiSuzuki/hostmcp/releases/latest*)
+        printf '%s' "https://github.com/YujiSuzuki/hostmcp/releases/tag/v2.0.0" ;;
+    *)
+        exit 22 ;;
+esac
 CURLEOF
     chmod +x "$mb/curl"
     export PATH="$mb:$PATH"
 
-    bash "$SCRIPT" "$TEST_PROJECT" < /dev/null > /dev/null 2>&1
+    local output
+    output=$(env -u MOCK_LATEST_VERSION LANG=C LC_ALL=C bash "$SCRIPT" "$TEST_PROJECT" < /dev/null 2>&1)
 
-    if [ -f "$url_log" ] && grep -q "releases/latest" "$url_log" && ! grep -q "releases?per_page=1" "$url_log"; then
-        pass "Update check queried the stable-only /releases/latest endpoint"
+    if echo "$output" | grep -q "update available: v1.0.0 -> v2.0.0"; then
+        pass "Update notice shows the version fetched from GitHub"
     else
-        fail "Expected update check to query .../releases/latest (stable channel only), got URLs: $(cat "$url_log" 2>/dev/null)"
+        fail "Expected 'update available: v1.0.0 -> v2.0.0', got: $output (curl calls: $(cat "$args_log"))"
     fi
 
-    rm -f "$url_log"
+    if grep -q "releases/latest" "$args_log" && ! grep -q "per_page" "$args_log"; then
+        pass "Update check queried the stable-only releases/latest URL"
+    else
+        fail "Expected only .../releases/latest to be queried, got curl calls: $(cat "$args_log")"
+    fi
+
+    # Without a time limit, the script would hang for a long time when offline.
+    # 時間制限がないと、オフライン時にスクリプトが長く止まってしまう。
+    if grep -q -- "--connect-timeout" "$args_log" && grep -q -- "--max-time" "$args_log"; then
+        pass "Update check limits how long the lookup may take"
+    else
+        fail "Expected --connect-timeout and --max-time, got curl calls: $(cat "$args_log")"
+    fi
+
+    rm -f "$args_log"
     safe_rm_rf "$fp" "$mb"
     cleanup
 }
@@ -2219,8 +2218,8 @@ test_update_check_fetch_failure_skips_silently() {
     chmod +x "$mb/curl"
     export PATH="$mb:$fp/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 
-    # No MOCK_LATEST_VERSION set: fetch_latest_release should fail (curl
-    # exits 1 above) and _check_hostmcp_update should return silently rather
+    # No MOCK_LATEST_VERSION set: _fetch_hostmcp_version should find no version
+    # (curl exits 1 above) and _check_hostmcp_update should return silently rather
     # than erroring out (set -e would otherwise abort the whole script).
     local output
     local exit_code=0
@@ -2670,7 +2669,7 @@ main() {
     test_interactive_hostmcp_no_curl_no_wget
     test_interactive_hostmcp_version_shown_in_prompt
     test_interactive_hostmcp_version_fetch_fails_installs_anyway
-    test_update_check_queries_stable_channel_only
+    test_update_check_fetches_latest_stable_version
     test_update_check_same_version_no_prompt
     test_update_check_same_version_reinstall_prompt_shown
     test_update_check_same_version_reinstall_decline_default

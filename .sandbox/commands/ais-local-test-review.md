@@ -312,8 +312,9 @@ Issues with confidence >= 75:
 <relevant test code snippet>
 ```
 
-**Problem**: <what is wrong and why it matters>
-**Recommendation**: <specific improvement with example code if helpful>
+**Problem**: <what is wrong and why it matters — describe the problem, not a fix>
+
+(Do NOT include a fix or recommendation here. Fixes are proposed later, one issue at a time, after verification — see Notes.)
 
 ---
 
@@ -326,6 +327,8 @@ Issues with confidence >= 75:
 | Robustness | <count> | <count> | <count> | <count> |
 | Coverage Gap | <count> | <count> | <count> | <count> |
 | Regression | <count> | <count> | <count> | <count> |
+
+(After listing all issues, end the report by asking the user which issue to start with — default: the first listed — and tell them you will explain it in detail and verify before proposing a fix.)
 
 ---
 
@@ -363,3 +366,5 @@ For Git mode only:
 - Focus on actionable improvements, not style preferences
 - Respect the project's existing test conventions — suggest improvements within those conventions
 - A test that exercises real code and has meaningful assertions is always better than high coverage with weak assertions
+- The review itself proposes no fixes. When the user picks an issue to address, first explain it in detail, then check the source under test and the other tests that cover the same behavior, and compare at least two candidate fixes before proposing one. State what was checked, which alternatives were rejected and why, and what remains unverified. Handle one issue at a time.
+- Before showing the exact wording or patch for a chosen fix, follow CLAUDE.md's "Proposing edits" rule: re-read every location to change, search the whole scope for related occurrences (including other places that enumerate or branch on the same kind of thing), check factual claims against their source, and challenge the draft once before showing it.

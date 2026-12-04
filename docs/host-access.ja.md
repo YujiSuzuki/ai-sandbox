@@ -117,8 +117,10 @@ host_access:
 | `check-gvisor.sh` | gVisor(runsc)をDockerランタイムとして使える状態か確認（読み取り専用） |
 | `check-xcode.sh` | Xcodeがインストールされ使用可能な状態か確認（読み取り専用） |
 | `xcode-simulator-screenshot.sh` | iOSアプリをビルドしシミュレータにインストール・起動してスクリーンショットを撮影 |
+| `xcode-simulator-app-run.sh` | iOSアプリをビルドしシミュレータにインストールして起動引数つきで起動し、処理の完了を待って、アプリが書いたファイルをワークスペースにコピー（macOSのみ） |
 | `restart-simulator.sh` | 全シミュレータデバイスのシャットダウン、および/またはSimulator.appの完全終了・再起動（macOSのみ） |
-| `simulator-app-reset.sh` | シミュレータから特定の1アプリをアンインストール、および/またはプライバシー許可をリセット（macOSのみ） |
+| `simulator-boot.sh` | シミュレータのデバイス1台をヘッドレスで起動し、準備完了まで待つ（macOSのみ） |
+| `simulator-app-reset.sh` | シミュレータから特定の1アプリをアンインストール、および/またはプライバシー許可をリセット。起動中のデバイスが必要（macOSのみ） |
 
 > 各ツールの詳しい使い方は [.sandbox/host-tools/README.ja.md](../.sandbox/host-tools/README.ja.md) を参照してください。
 

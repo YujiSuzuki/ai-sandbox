@@ -1,8 +1,8 @@
 #!/bin/bash
 # simulator-app-reset.sh
 # Uninstall an app from an iOS Simulator device, and/or reset one of its
-# privacy permission grants (notifications, camera, photos, ...), without
-# tearing down the whole Simulator like restart-simulator.sh does.
+# privacy permission grants (photos, location, ...), without tearing down
+# the whole Simulator like restart-simulator.sh does.
 #
 # Why this exists: iOS/iPadOS remembers a permission decision (e.g. "Allow"/
 # "Don't Allow" on the notification prompt) per bundle ID in the device's
@@ -25,22 +25,33 @@
 #   --uninstall               Remove the app and its container entirely
 #                             (`xcrun simctl uninstall`). This also clears
 #                             every privacy grant for it, since nothing is
-#                             left to hold a decision.
+#                             left to hold a decision. This is also the way to
+#                             reset the notification permission: `simctl
+#                             privacy` has no notifications service (see below).
 #   --reset-privacy <service> Reset one privacy service's grant for this app
 #                             without removing it (`xcrun simctl privacy ...
-#                             reset <service> <bundle-id>`). Common values:
-#                             notifications, camera, photos, contacts,
-#                             location, microphone, calendar, reminders, all.
+#                             reset <service> <bundle-id>`). The services
+#                             `simctl privacy` accepts depend on the Xcode
+#                             version -- list them with
+#                             `xcrun simctl help privacy`. On Xcode 26.2 they
+#                             are: all, calendar, contacts-limited, contacts,
+#                             location, location-always, photos-add, photos,
+#                             media-library, microphone, motion, reminders,
+#                             siri. Notifications and camera are NOT among
+#                             them.
 #
 #   At least one of --uninstall / --reset-privacy must be given.
+#   The target device must be booted (simctl uninstall / privacy fail on a
+#   Shutdown device); if it is not, this script exits with an error. Boot it
+#   first with simulator-boot.sh.
 #
 # Examples:
 #   simulator-app-reset.sh --bundle-id com.example.MyApp --uninstall
-#   simulator-app-reset.sh --bundle-id com.example.MyApp --reset-privacy notifications
+#   simulator-app-reset.sh --bundle-id com.example.MyApp --reset-privacy photos
 #   simulator-app-reset.sh --bundle-id com.example.MyApp --uninstall --reset-privacy all
 # ---
 # iOS シミュレータから対象アプリをアンインストールする、および/または
-# 個別のプライバシー権限(通知・カメラ・写真など)の許可状態だけをリセットする
+# 個別のプライバシー権限(写真・位置情報など)の許可状態だけをリセットする
 # スクリプトです。restart-simulator.sh のようにシミュレータ全体を巻き込みません。
 #
 # 存在理由: iOS/iPadOS は通知許可ダイアログの「許可」/「許可しない」といった
@@ -60,19 +71,28 @@
 #   --uninstall               アプリとそのコンテナを完全に削除します
 #                             (`xcrun simctl uninstall`)。何も残らないため、
 #                             このアプリに対する全プライバシー許可もクリア
-#                             されます。
+#                             されます。通知の許可をリセットする方法もこれです
+#                             (`simctl privacy` に通知のサービスはありません。
+#                             下記参照)。
 #   --reset-privacy <service> アプリを削除せずに、特定のプライバシーサービスの
 #                             許可状態だけをリセットします(`xcrun simctl
 #                             privacy ... reset <service> <bundle-id>`)。
-#                             よく使う値: notifications, camera, photos,
-#                             contacts, location, microphone, calendar,
-#                             reminders, all。
+#                             指定できるサービスは Xcode のバージョンで異なり
+#                             ます。一覧は `xcrun simctl help privacy` で確認
+#                             できます。Xcode 26.2 では all, calendar,
+#                             contacts-limited, contacts, location,
+#                             location-always, photos-add, photos,
+#                             media-library, microphone, motion, reminders,
+#                             siri です。通知とカメラは含まれません。
 #
 #   --uninstall と --reset-privacy の少なくとも一方を指定する必要があります。
+#   対象のデバイスは起動中である必要があります(Shutdown 状態のデバイスでは
+#   simctl uninstall / privacy が失敗します)。起動していない場合はエラー終了
+#   するので、先に simulator-boot.sh で起動してください。
 #
 # 例:
 #   simulator-app-reset.sh --bundle-id com.example.MyApp --uninstall
-#   simulator-app-reset.sh --bundle-id com.example.MyApp --reset-privacy notifications
+#   simulator-app-reset.sh --bundle-id com.example.MyApp --reset-privacy photos
 #   simulator-app-reset.sh --bundle-id com.example.MyApp --uninstall --reset-privacy all
 
 set -uo pipefail
@@ -143,6 +163,10 @@ if ! command -v xcrun >/dev/null 2>&1; then
     fail "xcrun not found -- is Xcode / Command Line Tools installed?"
     exit 1
 fi
+if ! command -v jq >/dev/null 2>&1; then
+    fail "jq not found."
+    exit 1
+fi
 
 if [ -z "$DEVICE" ]; then
     DEVICE=$(xcrun simctl list devices available -j 2>/dev/null | jq -r '
@@ -159,6 +183,19 @@ if [ -z "$DEVICE" ]; then
         exit 1
     fi
     info "Simulator auto-selected: ${DEVICE}"
+fi
+
+# simctl uninstall / privacy only work on a booted device. Check up front --
+# otherwise an uninstall failure is swallowed as a warning below.
+DEVICE_STATE=$(xcrun simctl list devices -j 2>/dev/null | jq -r --arg u "$DEVICE" \
+    '[.devices[][] | select(.udid == $u) | .state] | .[0] // ""' 2>/dev/null || true)
+if [ -z "$DEVICE_STATE" ]; then
+    fail "Device ${DEVICE} was not found. Check the UDID."
+    exit 1
+fi
+if [ "$DEVICE_STATE" != "Booted" ]; then
+    fail "Device ${DEVICE} is not booted (state: ${DEVICE_STATE}). Boot it first: simulator-boot.sh"
+    exit 1
 fi
 
 header "Impact"
@@ -194,6 +231,13 @@ if [ -n "$PRIVACY_SERVICE" ]; then
         ok "Privacy grant reset"
     else
         fail "simctl privacy reset failed"
+        echo "  '${PRIVACY_SERVICE}' may not be a service your Xcode's simctl supports --"
+        echo "  the error text can be misleading (e.g. 'Operation not permitted'). List the"
+        echo "  supported services with: xcrun simctl help privacy"
+        if [ "$PRIVACY_SERVICE" = "notifications" ]; then
+            echo "  'notifications' is not in that list on Xcode 26.2. To reset the notification"
+            echo "  permission, remove the app instead: --uninstall (this deletes its data)."
+        fi
         exit 1
     fi
 fi

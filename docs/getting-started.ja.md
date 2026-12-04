@@ -74,17 +74,12 @@ Docker Desktop（または OrbStack）が**起動中**であることも確認�
 ## ステップ 2: リポジトリを取得する
 
 ```bash
-# 方法A: テンプレートから（GitHub で "Use this template" → クローン）
-git clone https://github.com/your-username/your-new-repo.git
-cd your-new-repo
-
-# 方法B: 直接クローン
 git clone https://github.com/YujiSuzuki/ai-sandbox.git
 cd ai-sandbox
 ```
 
 > [!TIP]
-> 詳しい選択肢は [自分のプロジェクトへの適用](customization.ja.md) を参照。
+> 自分の GitHub に保存する方法や、「Use this template」を使う方法は [自分のプロジェクトへの適用](customization.ja.md#プロジェクトの入手方法) を参照。
 
 ### （オプション）日本語環境にする
 

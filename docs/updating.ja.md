@@ -68,18 +68,24 @@ Clone・テンプレートどちらの場合でも、AI アシスタントがセ
 
 手順はプロジェクトのセットアップ方法によって異なります。
 
-### リポジトリを直接 clone した場合
+更新の前に、自分の変更をコミットしておいてください。コミットしていない変更があると、マージが途中で止まることがあります。
+
+### git clone した場合
 
 ```bash
 # 1. 新しい変更を確認
 git fetch origin main
 git log HEAD..origin/main --oneline
 
-# 2. 変更を取得
-git pull origin main
+# 2. 変更を取り込む
+git pull --no-rebase origin main
 
 # 3. リビルド（下記「更新後の作業」参照）
 ```
+
+`--no-rebase` は、自分のコミットを残したままマージするための指定です。付けないと、自分のコミットがある場合に Git がエラーで止まることがあります。
+
+> **注意:** `origin` を自分のリポジトリに付け替えた場合は、上のコマンドの `origin` を `upstream` に読み替えてください。どちらが配布元かは `git remote -v` で確認できます。
 
 ### ZIP でダウンロードした場合
 
@@ -100,20 +106,38 @@ git pull origin main
 
 #### 方法B: upstream remote を追加してマージ
 
-元リポジトリをリモートとして追加し、変更を取り込みます：
+テンプレートから作成したリポジトリは、元リポジトリと履歴がつながっていません。そのまま `git merge` を実行すると `refusing to merge unrelated histories` というエラーで止まります。
+
+**初回のみ:** 作成時点のテンプレートのコミットを探し、履歴をつなぎます。
 
 ```bash
-# 初回のみ: テンプレートリポジトリを "upstream" として追加
 git remote add upstream https://github.com/YujiSuzuki/ai-sandbox.git
-
-# 更新を取得してマージ
 git fetch upstream main
-git merge upstream/main
+
+# 最初のコミットと中身が同じ、元リポジトリのコミットを探す
+first=$(git rev-list --max-parents=0 HEAD)
+tree=$(git rev-parse "$first^{tree}")
+base=$(git log upstream/main --format='%H %T' | awk -v t="$tree" '$2 == t { print $1; exit }')
+echo "$base"
 ```
 
-> **注意:** テンプレートから大きくカスタマイズしている場合、マージ時にコンフリクトが発生する可能性があります。手動で解消してください。
+何も表示されなければ、該当するコミットが見つかっていません。次へ進まず、方法Aを使うか、AI アシスタントに相談してください。
 
-向いているケース：テンプレートの構造にあまり手を加えていない場合
+コミットの ID が表示されたら、同じターミナルで履歴をつなぎます。ファイルの中身は変わりません。
+
+```bash
+git merge -s ours --allow-unrelated-histories --no-edit "$base"
+```
+
+**毎回:** 更新を取り込みます。
+
+```bash
+git pull --no-rebase upstream main
+```
+
+> **注意:** テンプレートと自分の両方で同じ箇所を変更している場合は、コンフリクトが発生します。手動で解消してください。
+
+向いているケース：今後も更新を取り込んでいきたい場合
 
 #### 方法C: GitHub Actions で自動同期
 
@@ -173,11 +197,11 @@ jobs:
 更新の差分を確認して、どのディレクトリが変更されたかを見ます：
 
 ```bash
-# clone ユーザー（pull する前に）
-git diff HEAD..origin/main --stat
+# 取り込む前（配布元が upstream の場合は、origin を upstream に読み替え）
+git diff HEAD...origin/main --stat
 
-# テンプレートユーザー（マージ後に）
-git diff HEAD~1 --stat
+# 取り込んだ直後
+git diff ORIG_HEAD HEAD --stat
 ```
 
 | 変更されたディレクトリ | 必要な作業 |

@@ -42,9 +42,9 @@
 #                             the output, or a test you just added reporting 0 executed
 #                             tests with no compile steps in the log even though the class
 #                             itself is found. Takes noticeably longer (a full rebuild, not
-#                             incremental) -- raise --timeout / client_timeout_seconds to
-#                             match if the default 600s isn't enough (see the two-layer
-#                             timeout note below).
+#                             incremental) -- if 600s isn't enough, raise the @timeout
+#                             declaration above and pass the same value as --timeout /
+#                             client_timeout_seconds (see the two-layer timeout note below).
 #   --help, -h               Show this help
 #
 # Examples:
@@ -64,10 +64,12 @@
 #   60s; rather than raising that shared default, this tool extends its own
 #   timeout individually). The declaration only takes effect once approved
 #   via `hostmcp tools sync`, and is clamped to hostmcp.yaml's
-#   host_access.host_tools.max_tool_timeout (default 1800s). When invoking
-#   via MCP's run_host_tool, pass client_timeout_seconds (a separate layer
-#   from this header's @timeout) to raise the client-side wait to match --
-#   see README.md for the two-layer explanation.
+#   host_access.host_tools.max_tool_timeout (default 1800s). How long the
+#   caller waits is a separate layer. When invoking via MCP's run_host_tool,
+#   pass client_timeout_seconds=600 (the same value as @timeout). If
+#   MCP_TOOL_TIMEOUT limits your client to less than that, use `hostmcp client
+#   --timeout 600` via a backgrounded Bash call instead -- see README.md for the
+#   two-layer explanation.
 #
 # WARNING: --only takes a Swift struct name (the type matching @Suite), not a
 #   filename. If the filename and struct name differ, --only silently matches
@@ -167,9 +169,10 @@
 #                             subclass ...」のような症状が出ている、追加したばかりのテスト
 #                             が「0件実行」と報告されクラス自体は見つかっているのにログに
 #                             コンパイル関連の行が一つもない、などのサイン。フルリビルド
-#                             になるため明確に時間が長くなる -- デフォルトの600秒で足りない
-#                             場合は --timeout / client_timeout_seconds も合わせて延ばす
-#                             こと（下記の二層タイムアウトの説明を参照）。
+#                             になるため明確に時間が長くなる -- 600秒で足りない場合は、
+#                             ヘッダーの @timeout 宣言を延ばし、--timeout /
+#                             client_timeout_seconds にも同じ値を渡すこと
+#                             （下記の二層タイムアウトの説明を参照）。
 #   --help, -h               このヘルプを表示
 #
 # Examples:
@@ -189,9 +192,10 @@
 #   で60秒。全ツール共通のこの既定値を上げる代わりに、このツールだけ個別に延長する
 #   仕組み）。この宣言は `hostmcp tools sync` で承認されて初めて有効になり、
 #   hostmcp.yamlの host_access.host_tools.max_tool_timeout（既定1800秒）を超える
-#   宣言はクランプされる。MCP の run_host_tool 経由で呼び出す場合は、
-#   client_timeout_seconds（このヘッダーの @timeout とは別レイヤー）を渡すことで
-#   クライアント側の待機時間も合わせて延ばせる（二層構造の詳細は README.md 参照）。
+#   宣言はクランプされる。呼び出し側が待つ時間は、これとは別に決まる。MCP の
+#   run_host_tool で呼び出すときは、client_timeout_seconds=600（@timeout と同じ値）を
+#   渡す。MCP_TOOL_TIMEOUT による上限がそれより短い場合は、Bash のバックグラウンド
+#   実行で `hostmcp client --timeout 600` を使う（二層構造の詳細は README.md 参照）。
 #
 # ⚠️ --only に指定するのはファイル名ではなく Swift の struct 名（@Suite に対応する型名）。
 #   ファイル名と struct 名が異なる場合、--only でテストが 0 件になる（エラーにはならない）。
