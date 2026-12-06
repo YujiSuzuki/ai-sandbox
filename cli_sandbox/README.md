@@ -11,7 +11,6 @@ For basic usage and why this environment exists (as a recovery tool when DevCont
 | File | Purpose |
 |------|---------|
 | `claude.sh` | Launch Claude Code inside the container |
-| `gemini.sh` | Launch Gemini CLI inside the container |
 | `ai_sandbox.sh` | Launch an interactive shell without AI (for debugging/investigation) |
 | `_common.sh` | Common startup logic and validation shared by the above scripts |
 | `docker-compose.yml` | Container definition (includes secret hiding and resource limits) |
@@ -24,7 +23,7 @@ For basic usage and why this environment exists (as a recovery tool when DevCont
 
 ## Startup Flow
 
-Each script (`claude.sh`, `gemini.sh`, `ai_sandbox.sh`) sources `_common.sh` for shared processing.
+Each script (`claude.sh`, `ai_sandbox.sh`) sources `_common.sh` for shared processing.
 
 ```
 Script starts
@@ -42,7 +41,7 @@ Script starts
   │    ├─ validate-secrets.py         … Verify secret hiding is working
   │    └─ check-secret-sync.py        … Check sync with .claude/settings.json
   │
-  ├─ [Validation passes] → Launch AI tool (claude / gemini / bash)
+  ├─ [Validation passes] → Launch AI tool (claude / bash)
   └─ [Validation fails] → confirm_continue_after_failure()
        ├─ [y] Launch shell only (AI is not started)
        └─ [N] Exit
@@ -60,7 +59,7 @@ COLORTERM=truecolor       # Color output
 SANDBOX_MEMORY_LIMIT=4gb  # Container memory limit
 ```
 
-Note: `COMPOSE_PROJECT_NAME` has default values set within each startup script (`claude.sh` → `cli-claude`, `gemini.sh` → `cli-gemini`, etc.). Unless overridden in `.env`, each script's default is further auto-suffixed with the workspace directory name, so different workspaces sharing this same `cli_sandbox/` template don't collide on the same named volume. Setting it in `.env` overrides both the per-script default and the auto-suffixing, applying the same project name across all scripts.
+Note: `COMPOSE_PROJECT_NAME` has default values set within each startup script (`claude.sh` → `cli-claude`, `ai_sandbox.sh` → `cli-ai-sandbox`). Unless overridden in `.env`, each script's default is further auto-suffixed with the workspace directory name, so different workspaces sharing this same `cli_sandbox/` template don't collide on the same named volume. Setting it in `.env` overrides both the per-script default and the auto-suffixing, applying the same project name across all scripts.
 
 ### SANDBOX_ENV
 
@@ -69,7 +68,6 @@ A variable to identify the current environment inside the container. Different v
 | Script | SANDBOX_ENV value |
 |--------|-------------------|
 | `claude.sh` | `cli_claude` |
-| `gemini.sh` | `cli_gemini` |
 | `ai_sandbox.sh` | `cli_ai_sandbox` |
 
 ## docker-compose.yml Configuration

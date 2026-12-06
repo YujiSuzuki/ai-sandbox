@@ -61,17 +61,15 @@
         // "eamodio.gitlens",        // Git history visualization
 
         // AI Assistant extensions
-        // Uncomment extensions you want to enable.
+        // To use another AI assistant extension, add its ID to this list.
         // Having multiple AI assistants active simultaneously increases the attack surface
         // for prompt injection (each can read and act on workspace content independently).
         //
         // AIアシスタント拡張機能
-        // 使用する拡張機能のコメントを外して有効にしてください。
+        // 別のAIアシスタント拡張機能を使う場合は、このリストにIDを追加してください。
         // 複数のAIアシスタントを同時に有効にすると、プロンプトインジェクションの
         // 攻撃対象領域が広がります（それぞれが独立してワークスペースを読み取り操作できるため）。
         "anthropic.claude-code",          // Claude Code (enabled by default)
-        // "googlecloudtools.cloudcode",   // Google Cloud Code
-        // "Google.geminicodeassist"       // Gemini Code Assist (disabled by default — see comment above)
       ],
       "settings": {
         // Use bash as default terminal (change to "zsh" if preferred)
@@ -92,9 +90,6 @@
   //   // Persist home directory for authentication (.claude.json, .claude/)
   //   // 認証情報の永続化（.claude.json, .claude/）
   //   "source=devcontainer-claude-home,target=/home/node,type=volume",
-
-  //   // Gemini/Google Cloud の認証用
-  //   "source=devcontainer-gcloud-config,target=/home/node/.config/gcloud,type=volume",
 
   //   // Make secret directory empty
   //   // 秘匿情報のディレクトリを空のディレクトリにする

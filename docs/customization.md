@@ -129,7 +129,7 @@ These checks run automatically at startup:
 1. `validate-secrets.py` - Verifies secrets are actually hidden (auto-reads paths from docker-compose.yml)
 2. `compare-secret-config.py` - Warns if DevContainer and CLI configurations differ
 3. `check-secret-sync.py` - Warns if files blocked in AI settings are not hidden in docker-compose.yml
-   - Supports: `.claude/settings.json`, `.aiexclude`, `.geminiignore`
+   - Supports: `.claude/settings.json`, `.aiexclude`, `.geminiignore` (not shipped with the template; read if present)
    - Note: `.gitignore` is intentionally **not supported** — it contains many non-secret patterns (`node_modules/`, `dist/`, `*.log`) that would create noise. List only secrets explicitly in AI-specific files.
 
 **Manual sync tool:** If `check-secret-sync.py` reports unconfigured files, run `.sandbox/scripts/sync-secrets.py` to interactively add them. Use option `4` (preview) to check settings without modifying files.
@@ -222,11 +222,9 @@ If subprojects already have `.claude/settings.json`, they are auto-merged at AI 
 | File | Content | Action |
 |------|---------|--------|
 | `CLAUDE.md` | Shared sandbox rules for Claude Code | Keep mostly as is; put your own content in separate files (see below) |
-| `GEMINI.md` | Shared sandbox rules for Gemini | Same as above |
-| `.aiexclude` | Gemini Code Assist secret patterns | Add your secret paths as needed |
-| `.geminiignore` | Gemini CLI secret patterns | Same as above |
+| `.aiexclude` | Secret patterns in gitignore syntax (borrowing Gemini Code Assist's exclusion-file format); HostMCP imports them as blocked paths | Add your secret paths as needed |
 
-**CLAUDE.md / GEMINI.md editing guidelines:**
+**CLAUDE.md editing guidelines:**
 
 The root `CLAUDE.md` holds rules that apply to any project, such as how to handle hidden secrets and how to use HostMCP. Rewriting it makes conflicts more likely when you update the template, so put your own content in these places instead:
 
@@ -239,27 +237,24 @@ The root `CLAUDE.md` holds rules that apply to any project, such as how to handl
 
 Workflow rules are the one thing to edit in place: writing the opposite rule in another file would give the AI contradictory instructions.
 
-The same rules appear in several places in `CLAUDE.md` and in the files for other AI tools. Changing only some of them leaves old rules behind, so search for them and update every file for the AI tools you use:
+The same rules appear in several places in `CLAUDE.md`. Changing only some of them leaves old rules behind, so search for every occurrence and update them all (and do the same in any rules file you adapted from `CLAUDE.md` for another AI tool):
 
 ```bash
-grep -nE "commit-msg|github-release|TDD" CLAUDE.md GEMINI.md .cursorrules .github/copilot-instructions.md
+grep -nE "commit-msg|github-release|TDD" CLAUDE.md
 ```
 
 **How `PROJECT.md` gets loaded:**
 
 The root `CLAUDE.md` already ends with an `@PROJECT.md` line. `@filename` is an official Claude Code feature for importing another file. If you don't create `PROJECT.md`, the line is ignored. To check whether it was loaded, run `/context all` in Claude Code and look at the "Memory files" list.
 
-`GEMINI.md` does not include this line. To load `PROJECT.md` in Gemini CLI as well, add `@./PROJECT.md` at the end of `GEMINI.md`.
-
 See the official documentation for details:
 - Claude Code: [Import additional files](https://code.claude.com/docs/en/memory#import-additional-files)
-- Gemini CLI: [Memory Import Processor](https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/memport.md)
 
 ### Plugins for multi-repo setups
 
 When using Claude Code plugins with multi-repo setups (each project as an independent Git repository), some configuration is needed. See [Plugin Guide](plugins.md) for details.
 
-> **Note**: This section is Claude Code-specific. Not available for Gemini Code Assist.
+> **Note**: This section is about Claude Code plugins.
 
 ### Rebuild DevContainer
 
@@ -287,7 +282,7 @@ cat your-api/.env
 - [ ] Set container names in `hostmcp.yaml`
 - [ ] Set allowed commands in `hostmcp.yaml`
 - [ ] Write your project's rules in each project's `CLAUDE.md` or in `PROJECT.md` (if needed)
-- [ ] Add secret paths to `.aiexclude` / `.geminiignore` (if needed)
+- [ ] Add secret paths to `.aiexclude` (if needed)
 - [ ] Rebuild DevContainer
 - [ ] Verify secret files are hidden
 - [ ] Verify log access via HostMCP

@@ -10,13 +10,13 @@
 # Environment: Host OS (must NOT run inside AI Sandbox)
 # 実行環境: ホスト OS（AI Sandbox 内では実行しないこと）
 #
-# confirm_continue_after_failure is called only from cli_sandbox/claude.sh,
-# gemini.sh, and ai_sandbox.sh -- the host-side launchers -- never from
+# confirm_continue_after_failure is called only from cli_sandbox/claude.sh
+# and ai_sandbox.sh -- the host-side launchers -- never from
 # inside a running AI Sandbox container. Sourcing _common.sh also runs
 # init-host-env.sh unconditionally, which itself refuses to run inside the
 # container (see .sandbox/host-setup/init-host-env.sh), so this test cannot
 # work there either way.
-# confirm_continue_after_failure は cli_sandbox/claude.sh, gemini.sh,
+# confirm_continue_after_failure は cli_sandbox/claude.sh,
 # ai_sandbox.sh というホスト側の起動スクリプトからのみ呼ばれ、実行中の
 # AI Sandbox コンテナ内から呼ばれることはない。_common.sh を source すると
 # init-host-env.sh も無条件に実行されるが、そちらもコンテナ内での実行を

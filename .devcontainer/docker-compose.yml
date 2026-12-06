@@ -26,7 +26,6 @@ services:
       # 複数インスタンスで共有したい場合はバインドマウントに変更可能
       # 詳細: README.md / README.ja.md「複数の DevContainer を起動する場合」
       - claude-home-vol:/home/node
-      - gcloud-config-vol:/home/node/.config/gcloud
 
       # Temporary directory for experiments (data lost on container removal)
       # 実験用の一時ディレクトリ（コンテナ破棄で消えてもいいデータ用）
@@ -72,4 +71,3 @@ services:
 
 volumes:
   claude-home-vol:
-  gcloud-config-vol:

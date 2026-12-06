@@ -4,7 +4,7 @@
 #
 # This script automatically reads secret paths from docker-compose.yml and checks if they
 # are actually inaccessible (empty, /dev/null mounted, or tmpfs mounted). Auto-detects which
-# docker-compose.yml to use based on $SANDBOX_ENV (devcontainer, cli_claude, cli_gemini, cli_ai_sandbox).
+# docker-compose.yml to use based on $SANDBOX_ENV (devcontainer, cli_claude, cli_ai_sandbox).
 # @env: container
 # ---
 # シークレットファイルがAIから適切に隠蔽されているか検証
@@ -203,7 +203,7 @@ def main() -> None:
 
     # Determine which docker-compose.yml to use based on environment
     # 環境に応じて使用する docker-compose.yml を決定
-    # cli_sandbox environments: cli_claude, cli_gemini, cli_ai_sandbox
+    # cli_sandbox environments: cli_claude, cli_ai_sandbox
     sandbox_env = os.environ.get("SANDBOX_ENV", "")
     if sandbox_env.startswith("cli_"):
         compose_file = WORKSPACE / "cli_sandbox" / "docker-compose.yml"

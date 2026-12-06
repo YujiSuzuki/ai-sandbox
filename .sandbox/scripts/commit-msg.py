@@ -395,7 +395,7 @@ def classify_changes() -> list:
 
     categories = []
 
-    if re.search(r"(README|CLAUDE\.md|GEMINI\.md|\.md$|docs/)", file_list, re.IGNORECASE | re.MULTILINE):
+    if re.search(r"(README|CLAUDE\.md|\.md$|docs/)", file_list, re.IGNORECASE | re.MULTILINE):
         categories.append("docs")
     if re.search(r"(_test\.go|\.test\.|test-|spec\.|__tests__)", file_list, re.IGNORECASE | re.MULTILINE):
         categories.append("test")

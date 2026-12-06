@@ -130,7 +130,7 @@ services:
 1. `validate-secrets.py` - 秘匿が実際に機能しているか検証（docker-compose.yml からパスを自動読み込み）
 2. `compare-secret-config.py` - DevContainer と CLI の設定に差異があれば警告
 3. `check-secret-sync.py` - AI設定でブロックされたファイルが docker-compose.yml で隠蔽されていなければ警告
-   - 対応: `.claude/settings.json`, `.aiexclude`, `.geminiignore`
+   - 対応: `.claude/settings.json`, `.aiexclude`, `.geminiignore`（テンプレートには含まれない。置いてあれば読む）
    - 注意: `.gitignore` は意図的に**非対応**です — 秘匿情報以外のパターン（`node_modules/`, `dist/`, `*.log`）が多く含まれノイズになります。AI専用ファイルに秘匿情報のみを明示的に記載してください。
 
 **手動同期ツール:** `check-secret-sync.py` で未設定ファイルが報告された場合、`.sandbox/scripts/sync-secrets.py` を実行して対話的に追加できます。オプション `4`（プレビュー）でファイルを変更せずに設定内容を確認できます。
@@ -223,11 +223,9 @@ AI アシスタントがプロジェクトの構成や秘匿ポリシーを正�
 | ファイル | 内容 | 対応 |
 |----------|------|------|
 | `CLAUDE.md` | Claude Code 向けのサンドボックス共通ルール | 基本はそのまま残し、自分用の内容は別ファイルに書く（下記参照） |
-| `GEMINI.md` | Gemini 向けのサンドボックス共通ルール | 同上 |
-| `.aiexclude` | Gemini Code Assist の秘匿パターン | 必要に応じて自分の秘匿パスを追加 |
-| `.geminiignore` | Gemini CLI の秘匿パターン | 同上 |
+| `.aiexclude` | gitignore 形式の秘匿パターン（Gemini Code Assist の除外ファイルの形式を流用）。HostMCP がブロック対象として読み込む | 必要に応じて自分の秘匿パスを追加 |
 
-**CLAUDE.md / GEMINI.md の編集方針:**
+**CLAUDE.md の編集方針:**
 
 ルートの `CLAUDE.md` には、秘匿ファイルの扱いや HostMCP の使い方など、どのプロジェクトでも使う共通ルールが書かれています。全体を書き換えると、テンプレートの更新時にコンフリクトしやすくなります。自分用の内容は、次のように分けて書いてください。
 
@@ -240,27 +238,24 @@ AI アシスタントがプロジェクトの構成や秘匿ポリシーを正�
 
 開発の進め方だけは直接編集します。別ファイルに逆のルールを書くと、指示が矛盾するためです。
 
-同じルールは `CLAUDE.md` の中の複数の箇所や、ほかの AI 向けのファイルにも書かれています。一部だけ直すと古いルールが残るので、次のように検索して、使っている AI のファイルをまとめて直してください。
+同じルールは `CLAUDE.md` の中の複数の箇所に書かれています。一部だけ直すと古いルールが残るので、次のように検索して、まとめて直してください（ほかの AI 向けに `CLAUDE.md` を書き換えたファイルがあれば、そちらも同じように直してください）。
 
 ```bash
-grep -nE "commit-msg|github-release|TDD" CLAUDE.md GEMINI.md .cursorrules .github/copilot-instructions.md
+grep -nE "commit-msg|github-release|TDD" CLAUDE.md
 ```
 
 **`PROJECT.md` が読み込まれる仕組み:**
 
 ルートの `CLAUDE.md` の末尾に、あらかじめ `@PROJECT.md` と書いてあります。`@ファイル名` は、ほかのファイルを読み込む Claude Code の正式な機能です。`PROJECT.md` を作らなければ、この行は無視されます。読み込まれたかどうかは、Claude Code で `/context all` を実行し、「Memory files」の一覧で確認できます。
 
-`GEMINI.md` には、この行が入っていません。Gemini CLI でも `PROJECT.md` を読み込みたい場合は、`GEMINI.md` の末尾に `@./PROJECT.md` と追加してください。
-
 詳しくは公式ドキュメントを参照してください：
 - Claude Code: [追加ファイルをインポートする](https://code.claude.com/docs/ja/memory#import-additional-files)
-- Gemini CLI: [Memory Import Processor](https://github.com/google-gemini/gemini-cli/blob/main/docs/reference/memport.md)（英語）
 
 ### プラグインの活用（マルチリポ構成）
 
 マルチリポ構成（各プロジェクトが独立したGitリポジトリ）でClaude Codeプラグインを使う場合は工夫が必要です。詳細は [プラグインガイド](plugins.ja.md) を参照。
 
-> **注意**: このセクションは Claude Code 専用です。Gemini Code Assist では使えません。
+> **注意**: このセクションは Claude Code のプラグインについて書いています。
 
 ### DevContainerをリビルド
 
@@ -288,7 +283,7 @@ cat your-api/.env
 - [ ] `hostmcp.yaml` でコンテナ名を設定
 - [ ] `hostmcp.yaml` で許可コマンドを設定
 - [ ] 自分のプロジェクトのルールを、各プロジェクトの `CLAUDE.md` や `PROJECT.md` に記載（必要に応じて）
-- [ ] `.aiexclude` / `.geminiignore` に秘匿パスを追加（必要に応じて）
+- [ ] `.aiexclude` に秘匿パスを追加（必要に応じて）
 - [ ] DevContainerをリビルド
 - [ ] 秘匿ファイルが隠されていることを確認
 - [ ] HostMCP経由でログ確認できることを確認

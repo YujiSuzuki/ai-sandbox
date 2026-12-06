@@ -26,7 +26,7 @@ Detailed diagrams explaining how AI Sandbox + HostMCP works.
 │  │ Docker Engine      │                         │ │   │
 │  │                    │                         │ │   │
 │  │   AI Sandbox  ←────┘                         │ │   │
-│  │    ├─ Claude Code / Gemini                   │ │   │
+│  │    ├─ Claude Code                            │ │   │
 │  │    ├─ SandboxMCP (stdio)                     │ │   │
 │  │    └─ secrets/ → empty (hidden)              │ │   │
 │  │                                              │ │   │
@@ -53,7 +53,7 @@ Host OS
 │
 └── Docker Engine
     ├── AI Sandbox (AI environment)
-    │   ├── Claude Code / Gemini
+    │   ├── Claude Code
     │   ├── SandboxMCP (stdio)
     │   └── secrets/ → empty (hidden)
     │
@@ -197,7 +197,7 @@ hostmcp.exec_command("securenote-api", "npm test")
 
 - **Non-root user**: Runs as `node` user
 - **Limited sudo**: Package managers only (apt, npm, pip)
-- **Credential persistence**: Named volumes for `.claude/`, `.config/gcloud/`
+- **Credential persistence**: Named volume for `.claude/`
 
 > ⚠️ **Security note: npm/pip3 sudo risks**
 >
@@ -278,7 +278,6 @@ In addition to HostMCP (host-side), **SandboxMCP** runs inside the container.
 │                                                     │
 │  ┌─────────────────┐      ┌─────────────────────┐  │
 │  │ Claude Code     │ ←──→ │ SandboxMCP (stdio)  │  │
-│  │ Gemini CLI      │      │                     │  │
 │  └─────────────────┘      │ • list_scripts      │  │
 │                           │ • get_script_info   │  │
 │                           │ • run_script        │  │
@@ -318,9 +317,9 @@ SandboxMCP is automatically installed and registered on container startup:
 
 - **DevContainer**: Runs in `postStartCommand`
 - **CLI Sandbox**: Runs in startup script
-- **Supports both Claude Code and Gemini CLI**: Registers if CLI is installed
+- **Claude Code**: Registers if the `claude` CLI is installed
 
-For manual registration (for Gemini CLI, replace `claude` with `gemini`):
+For manual registration:
 
 ```bash
 claude mcp add sandbox-mcp sandbox-mcp   # Register

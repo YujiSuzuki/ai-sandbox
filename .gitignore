@@ -73,8 +73,8 @@ CLAUDE.local.md
 
 # Gemini CLI
 # https://github.com/google-gemini/gemini-cli
-# Personal settings - use .gemini/settings.json.example as template
-# 個人設定 - .gemini/settings.json.example をテンプレートとして使用
+# Personal settings (not committed)
+# 個人設定（コミットしない）
 .gemini/
 
 # MCP server configuration (use .mcp.json.example as template)

@@ -82,7 +82,7 @@ STUB
         awk '/^install_sandbox_mcp_binary\(\)/,/^}/' "$SCRIPT_DIR/_startup_common.sh"
     } > "$TEST_DIR/workspace/.sandbox/scripts/_startup_common.sh"
 
-    # Create stub bin directory for go/claude/gemini (default stubs; overridden in SandboxMCP-specific tests)
+    # Create stub bin directory for go/claude (default stubs; overridden in SandboxMCP-specific tests)
     mkdir -p "$TEST_DIR/bin"
     cat > "$TEST_DIR/bin/go" << 'STUB'
 #!/bin/bash
@@ -94,12 +94,7 @@ STUB
 # Stub: claude mcp add succeeds silently
 exit 0
 STUB
-    cat > "$TEST_DIR/bin/gemini" << 'STUB'
-#!/bin/bash
-# Stub: gemini mcp add succeeds silently
-exit 0
-STUB
-    chmod +x "$TEST_DIR/bin/go" "$TEST_DIR/bin/claude" "$TEST_DIR/bin/gemini"
+    chmod +x "$TEST_DIR/bin/go" "$TEST_DIR/bin/claude"
     export PATH="$TEST_DIR/bin:$PATH"
 
     # Copy actual startup.sh and rewrite paths to use test directory
@@ -139,22 +134,31 @@ STUB
 
 # ─── Tests / テスト ──────────────────────────────────────────────────
 
-# Test 0: SandboxMCP registration shows per-CLI success/failure output
+# Test 0: SandboxMCP is registered with Claude Code only -- a gemini CLI on
+# PATH must not be invoked, and no [Gemini] line is printed
+# テスト0: SandboxMCP は Claude Code にだけ登録する -- PATH に gemini CLI が
+# あっても呼び出さず、[Gemini] の行も出さない
 test_sandboxmcp_registration_output() {
     echo ""
-    echo "=== Test: SandboxMCP registration shows per-CLI output ==="
+    echo "=== Test: SandboxMCP registration targets Claude Code only ==="
 
     setup
     create_hostmcp_stub 0
 
-    # claude succeeds, gemini fails
     cat > "$TEST_DIR/bin/claude" << 'STUB'
 #!/bin/bash
 exit 0
 STUB
-    cat > "$TEST_DIR/bin/gemini" << 'STUB'
+    # setup() provides no gemini stub, so this test creates and chmods its
+    # own. Without the executable bit the stub would not be found on PATH and
+    # the "not called" check below would pass vacuously.
+    # setup() は gemini スタブを用意しないので、このテスト自身で作って chmod する。
+    # 実行権限がないと PATH で見つからず、下の「呼ばれない」確認が無条件に通ってしまう。
+    local marker="$TEST_DIR/gemini-called"
+    cat > "$TEST_DIR/bin/gemini" << STUB
 #!/bin/bash
-exit 1
+touch "$marker"
+exit 0
 STUB
     chmod +x "$TEST_DIR/bin/claude" "$TEST_DIR/bin/gemini"
 
@@ -167,10 +171,16 @@ STUB
         fail "Should show [Claude] success message"
     fi
 
-    if echo "$output" | grep -q "\[Gemini\].*failed\|\[Gemini\].*失敗"; then
-        pass "Shows [Gemini] failure message"
+    if [ ! -e "$marker" ]; then
+        pass "gemini CLI is not invoked"
     else
-        fail "Should show [Gemini] failure message"
+        fail "gemini CLI should not be invoked"
+    fi
+
+    if ! echo "$output" | grep -q "\[Gemini\]"; then
+        pass "No [Gemini] line in output"
+    else
+        fail "Output should not contain a [Gemini] line"
     fi
 
     cleanup
@@ -228,7 +238,7 @@ STUB
 
 
 # Build a PATH dir with symlinks to every real binary except go/gofmt/claude/
-# gemini/curl, so "no go" tests behave the same regardless of where this host
+# curl, so "no go" tests behave the same regardless of where this host
 # installs Go (e.g. /usr/local/go/bin on a devcontainer vs. /usr/bin on CI
 # images that apt-install golang-go). Without this, appending the raw system
 # dirs (/usr/bin:/bin) to PATH can leak a real `go`, so `command -v go` in
@@ -236,11 +246,11 @@ STUB
 # branch instead of the binary-download branch this test means to exercise —
 # and a real `go install` then actually runs, hitting the network and leaving
 # a read-only Go module cache that later trips up plain `rm -rf` cleanup.
-# claude/gemini are excluded too: a real one under /usr/local/bin would
+# claude is excluded too: a real one under /usr/local/bin would
 # otherwise shadow this test's own fake stubs in $TEST_DIR/bin, since $mb is
 # listed before $TEST_DIR/bin in the PATH these tests construct.
 # 実際のgoバイナリがこのホストのどこにインストールされているかによらず
-# 「goがない」テストが同じ結果になるよう、go/gofmt/claude/gemini/curl以外の
+# 「goがない」テストが同じ結果になるよう、go/gofmt/claude/curl以外の
 # 実バイナリへのシンボリックリンクを持つPATH用ディレクトリを作る（例:
 # devcontainerでは/usr/local/go/bin、golang-goをaptで入れる一部のCIイメージ
 # では/usr/bin）。これがないと、生のシステムディレクトリ(/usr/bin:/bin)を
@@ -249,7 +259,7 @@ STUB
 # ではなくgo installの分岐を通ってしまう — そして本物の`go install`が実際に
 # ネットワークにアクセスして実行され、読み取り専用のGoモジュールキャッシュが
 # 残り、後の`rm -rf`によるクリーンアップが失敗する原因になる。
-# claude/geminiも除外対象に含める: これらのテストが組み立てるPATHでは$mbが
+# claudeも除外対象に含める: これらのテストが組み立てるPATHでは$mbが
 # $TEST_DIR/binより前に来るため、除外しないと/usr/local/bin配下の実バイナリ
 # がこのテスト自身の偽スタブ($TEST_DIR/bin)を覆い隠してしまう。
 _isolate_go_absent() {
@@ -265,7 +275,7 @@ _isolate_go_absent() {
             [ -f "$f" ] || continue
             base=$(basename "$f")
             case "$base" in
-                go|gofmt|claude|gemini|curl) continue ;;
+                go|gofmt|claude|curl) continue ;;
             esac
             [ -e "$_mb/$base" ] && continue
             ln -sf "$f" "$_mb/$base" 2>/dev/null

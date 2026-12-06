@@ -191,11 +191,6 @@ if [ "$sandbox_mcp_ready" = "true" ]; then
             && echo "  [Claude] $MSG_REGISTER_OK" \
             || echo "  [Claude] $MSG_REGISTER_SKIP"
     fi
-    if command -v gemini >/dev/null 2>&1; then
-        gemini mcp add sandbox-mcp sandbox-mcp \
-            && echo "  [Gemini] $MSG_REGISTER_OK" \
-            || echo "  [Gemini] $MSG_REGISTER_SKIP"
-    fi
 fi
 
 # 8. Install hostmcp CLI (via Go if available, otherwise a prebuilt binary download)

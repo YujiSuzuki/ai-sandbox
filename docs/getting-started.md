@@ -128,12 +128,12 @@ Validation results appear in the VS Code terminal. If you see `✓` (success) fo
 
 Secret files configured in `docker-compose.yml` appear empty inside the sandbox (hidden by volume mount). For a hands-on example, see [ai-sandbox-demo](https://github.com/YujiSuzuki/ai-sandbox-demo).
 
-**At this point, the AI Sandbox is ready to use.** Launch Claude Code or Gemini Code Assist and try reading/writing code.
+**At this point, the AI Sandbox is ready to use.** Launch Claude Code and try reading/writing code.
 
 If you don't need HostMCP (access to other containers), skip ahead to [Next Steps](#next-steps).
 
 > [!TIP]
-> **Not using VS Code?** You can also use the CLI Sandbox (`cli_sandbox/`) for terminal-only workflows. Run `./cli_sandbox/claude.sh` for Claude Code or `./cli_sandbox/gemini.sh` for Gemini CLI. See [Reference](reference.md) for details.
+> **Not using VS Code?** You can also use the CLI Sandbox (`cli_sandbox/`) for terminal-only workflows. Run `./cli_sandbox/claude.sh` for Claude Code. See [Reference](reference.md) for details.
 
 ---
 
@@ -203,9 +203,6 @@ Switch back to the **VS Code DevContainer terminal**:
 ```bash
 # For Claude Code
 claude mcp add --transport sse --scope user hostmcp http://host.docker.internal:18080/sse
-
-# For Gemini CLI
-gemini mcp add --transport sse hostmcp http://host.docker.internal:18080/sse
 ```
 
 After registering, activate the connection:
@@ -250,7 +247,7 @@ See the [ai-sandbox-demo README](https://github.com/YujiSuzuki/ai-sandbox-demo) 
 
 ## Step 8: Talk to the AI
 
-In the AI Sandbox, try these prompts with Claude Code (or Gemini):
+In the AI Sandbox, try these prompts with Claude Code:
 
 ### Basic Operations
 

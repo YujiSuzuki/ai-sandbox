@@ -137,12 +137,12 @@ VS Code のターミナルに検証結果が表示されます。`✓`（成功�
 
 `docker-compose.yml` で設定した秘匿ファイルは、サンドボックス内では空に見えます（ボリュームマウントで隠蔽）。実際の動作は [ai-sandbox-demo](https://github.com/YujiSuzuki/ai-sandbox-demo) で確認できます。
 
-**ここまでで AI Sandbox は使える状態です。** Claude Code や Gemini Code Assist を起動して、コードの読み書きを試してみてください。
+**ここまでで AI Sandbox は使える状態です。** Claude Code を起動して、コードの読み書きを試してみてください。
 
 HostMCP（他コンテナへのアクセス）が不要なら、[次のステップ](#次のステップ) へスキップできます。
 
 > [!TIP]
-> **VS Code を使わない場合:** ターミナルだけで作業したい場合は、CLI Sandbox（`cli_sandbox/`）も利用できます。`./cli_sandbox/claude.sh` で Claude Code を、`./cli_sandbox/gemini.sh` で Gemini CLI を起動できます。詳しくは [リファレンス](reference.ja.md) を参照してください。
+> **VS Code を使わない場合:** ターミナルだけで作業したい場合は、CLI Sandbox（`cli_sandbox/`）も利用できます。`./cli_sandbox/claude.sh` で Claude Code を起動できます。詳しくは [リファレンス](reference.ja.md) を参照してください。
 
 ---
 
@@ -212,9 +212,6 @@ curl http://localhost:18080/health
 ```bash
 # Claude Code の場合
 claude mcp add --transport sse --scope user hostmcp http://host.docker.internal:18080/sse
-
-# Gemini CLI の場合
-gemini mcp add --transport sse hostmcp http://host.docker.internal:18080/sse
 ```
 
 登録後、接続を有効にします：
@@ -259,7 +256,7 @@ Claude Code で `/mcp` を実行すると、`hostmcp` が **connected** と表�
 
 ## ステップ 8: AI に話しかけてみる
 
-AI Sandbox 内の Claude Code（または Gemini）で、以下を試してみてください：
+AI Sandbox 内の Claude Code で、以下を試してみてください：
 
 ### 基本操作
 

@@ -5,7 +5,7 @@ Using this template for your own project? Keep this file mostly as is, so templa
 - Project-specific rules: each project's own CLAUDE.md
 - Workspace-wide notes: create PROJECT.md next to this file (already imported at the end)
 - Personal notes (not committed): CLAUDE.local.md, loaded automatically
-- Development workflow rules (TDD, commit steps, etc.): edit them here directly, everywhere they appear (also in GEMINI.md etc. if you use them)
+- Development workflow rules (TDD, commit steps, etc.): edit them here directly, everywhere they appear (also in any rules file you adapted from this one for another AI tool)
 Details: docs/customization.md (Japanese: docs/customization.ja.md)
 -->
 
@@ -206,7 +206,7 @@ For full structure, see [docs/ai-guide.md](docs/ai-guide.md#project-structure-fu
 
 ```bash
 echo $SANDBOX_ENV
-# devcontainer | cli_claude | cli_gemini | cli_ai_sandbox
+# devcontainer | cli_claude | cli_ai_sandbox
 ```
 
 ---

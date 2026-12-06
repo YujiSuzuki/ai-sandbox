@@ -158,7 +158,7 @@ go run .sandbox/tools/update-check.go
    - `.devcontainer/docker-compose.yml`
    - `cli_sandbox/docker-compose.yml`
    - `.claude/settings.json`
-   - `CLAUDE.md` / `GEMINI.md`
+   - `CLAUDE.md`
 
 4. **Explain changes and risks** to user before applying
 
@@ -207,7 +207,7 @@ cat .sandbox/.state/update-check-sandbox-mcp
 sandbox-mcp version   # installed version
 ```
 
-`check-sandbox-mcp-updates.py` runs automatically near the start of `startup.sh`'s SandboxMCP registration step, right after detecting that `sandbox-mcp` is already installed and before the CLI registration calls (`claude mcp add` / `gemini mcp add`) that follow. Unlike the template check, it notifies on every check while the installed version is behind the latest release (not just once) since there's a real installed-version ground truth to compare against.
+`check-sandbox-mcp-updates.py` runs automatically near the start of `startup.sh`'s SandboxMCP registration step, right after detecting that `sandbox-mcp` is already installed and before the CLI registration call (`claude mcp add`) that follows. Unlike the template check, it notifies on every check while the installed version is behind the latest release (not just once) since there's a real installed-version ground truth to compare against.
 
 To update manually:
 ```bash
@@ -261,10 +261,9 @@ Update `allowed_containers` and `exec_whitelist` in the generated `.sandbox/conf
 ### Step 4: Update AI configuration
 
 - `.claude/settings.json` — The template ships none. Add deny patterns for the user's secrets to each project's own `.claude/settings.json`; they are merged into the root file at startup (see [Merge Behavior](#claudesettingsjson-merge-behavior))
-- `.aiexclude` / `.geminiignore` — Update secret patterns
+- `.aiexclude` — Update secret patterns (gitignore syntax; HostMCP imports them as blocked paths)
 - `CLAUDE.md` — Keep the template text. Put project-specific rules in each project's own `CLAUDE.md`, and workspace-wide notes in a root `PROJECT.md` (create it if missing; `CLAUDE.md` already imports it)
-  - Ask user about the development workflow rules (TDD, `commit-msg.py` / `github-release.py`): keep, remove, or customize? Edit these in place, in every spot they appear: `grep -nE "commit-msg|github-release|TDD" CLAUDE.md GEMINI.md .cursorrules .github/copilot-instructions.md`
-- `GEMINI.md` — Keep the template text. If the user uses Gemini CLI, add an `@./PROJECT.md` line at the end to import the same file.
+  - Ask user about the development workflow rules (TDD, `commit-msg.py` / `github-release.py`): keep, remove, or customize? Edit these in place, in every spot they appear: `grep -nE "commit-msg|github-release|TDD" CLAUDE.md`
 
 ### Step 5: Run validation
 
@@ -334,7 +333,7 @@ should link `github.com/<owner>/<repo>#<anchor>` instead):
 
 ### Manual Registration
 
-`startup.sh` installs and registers `sandbox-mcp` automatically. To do it by hand (for Gemini CLI, replace `claude` with `gemini`):
+`startup.sh` installs and registers `sandbox-mcp` automatically. To do it by hand:
 
 ```bash
 claude mcp add sandbox-mcp sandbox-mcp   # Register
@@ -500,7 +499,7 @@ A specific bash 3.2 pitfall: a bare `$var` immediately followed by a non-ASCII c
 │   └── devcontainer.json   # VS Code DevContainer settings
 │
 ├── cli_sandbox/            # CLI environment (backup)
-│   ├── claude.sh / gemini.sh / ai_sandbox.sh
+│   ├── claude.sh / ai_sandbox.sh
 │   └── docker-compose.yml  # ⚠️ Secret hiding configuration
 │
 └── <your-project>/         # Your application code (add here)
@@ -531,7 +530,6 @@ echo $SANDBOX_ENV
 |-------|-------------|
 | `devcontainer` | DevContainer (VS Code) |
 | `cli_claude` | CLI Sandbox (Claude) |
-| `cli_gemini` | CLI Sandbox (Gemini) |
 | `cli_ai_sandbox` | CLI Sandbox (Shell) |
 
 ---
@@ -552,8 +550,8 @@ See [docs/reference.md](reference.md) → "Running Multiple DevContainers" for d
 
 `check-secret-sync.py` reads patterns from:
 - `.claude/settings.json` — Claude Code
-- `.aiexclude` — Gemini Code Assist
-- `.geminiignore` — Gemini CLI
+- `.aiexclude` — gitignore-syntax secret patterns (Gemini Code Assist's exclusion-file format; HostMCP also imports it as blocked paths)
+- `.geminiignore` — same format (Gemini CLI's file name); not shipped with the template; read if present
 
 `.gitignore` is intentionally **not supported** — it contains many non-secret patterns (`node_modules/`, `dist/`, `*.log`, `.DS_Store`) that would create noise in sync checks. AI exclusion files should explicitly list only secrets, keeping the intent clear and maintenance easy. If a user asks why `.gitignore` isn't checked, explain this design decision.
 

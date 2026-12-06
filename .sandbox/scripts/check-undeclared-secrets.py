@@ -3,8 +3,9 @@
 # Warn about files/directories that look like secrets by naming convention
 # but are not hidden from AI via docker-compose.yml (Docker volume mount).
 # That is the only mechanism that actually removes file content from AI's
-# view; .claude/settings.json (permissions.deny) only blocks the Read tool
-# and leaves the file itself visible, so it is NOT treated as "declared"
+# view; .claude/settings.json (permissions.deny) is enforced only inside
+# Claude Code (best-effort, on its file tools and the Bash commands it can
+# analyze) and leaves the file itself visible, so it is NOT treated as "declared"
 # here -- a path covered solely by permissions.deny still shows up as
 # undeclared, annotated with a note that settings.json already covers it.
 #
@@ -24,8 +25,9 @@
 # 名前のパターンから「秘密っぽい」ファイル/ディレクトリを検出し、
 # docker-compose.yml（Dockerボリュームマウント）で未宣言のものを警告する。
 # AIの視界からファイル内容そのものを取り除くのはこの仕組みだけであり、
-# .claude/settings.json（permissions.deny）はReadツールを拒否するだけで
-# ファイル自体は見える状態のままなので、ここでは「宣言済み」とは扱わない
+# .claude/settings.json（permissions.deny）は Claude Code の中でしか効かず
+# （ファイル系ツールと、Claude Code が解析できる Bash コマンドに対する
+# ベストエフォート）、ファイル自体は見える状態のままなので、ここでは「宣言済み」とは扱わない
 # -- permissions.denyだけでカバーされているパスも未宣言として表示され、
 # settings.jsonで既にカバーされている旨の注記が付く。
 #

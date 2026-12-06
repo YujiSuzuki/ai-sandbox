@@ -5,10 +5,12 @@
 # This script runs at AI Sandbox startup and warns if there are files that should
 # be hidden from AI but are not configured in docker-compose.yml volume mounts.
 #
-# Supported AI settings files:
-#   - .claude/settings.json  (Claude Code)
-#   - .aiexclude             (Gemini Code Assist)
-#   - .geminiignore          (Gemini CLI)
+# Pattern sources:
+#   - .claude/settings.json  (Claude Code deny rules of the form Read(...))
+#   - .aiexclude             (gitignore-style secret patterns;
+#                             Gemini Code Assist's file format)
+#   - .geminiignore          (same format; Gemini CLI's file name.
+#                             Not shipped with the template; read if present)
 #
 # .gitignore is intentionally NOT supported because it contains many non-secret patterns
 # (node_modules/, dist/, *.log, .DS_Store) that would create noise in the sync check.
@@ -25,10 +27,13 @@
 # このスクリプトは AI Sandbox 起動時に実行され、AI から隠すべきファイルが
 # docker-compose.yml のボリュームマウントに設定されていない場合に警告します。
 #
-# 対応するAI設定ファイル:
-#   - .claude/settings.json  (Claude Code)
-#   - .aiexclude             (Gemini Code Assist)
-#   - .geminiignore          (Gemini CLI)
+# パターンの読み込み元:
+#   - .claude/settings.json  (Claude Code の deny ルールのうち
+#                             Read(...) の形のもの)
+#   - .aiexclude             (gitignore 形式の秘匿パターン。
+#                             Gemini Code Assist のファイル形式)
+#   - .geminiignore          (同じ形式。Gemini CLI のファイル名。
+#                             テンプレートには含まれず、置いてあれば読む)
 #
 # 注意: .gitignore は意図的にサポートしていません。
 #
@@ -385,8 +390,8 @@ def main() -> None:
     # Claude 設定から deny パターンを取得
     claude_patterns = extract_claude_patterns(CLAUDE_SETTINGS)
 
-    # Get patterns from all Gemini ignore files (.aiexclude, .geminiignore)
-    # すべての Gemini 除外ファイルからパターンを取得
+    # Get patterns from every .aiexclude / .geminiignore in the workspace
+    # ワークスペース内のすべての .aiexclude / .geminiignore からパターンを取得
     gemini_patterns = []
     for ignore_file in find_gemini_ignore_files(WORKSPACE):
         gemini_patterns.extend(extract_aiexclude_patterns(Path(ignore_file)))

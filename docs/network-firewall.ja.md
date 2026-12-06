@@ -83,7 +83,7 @@ HostMCPはホストOSへの通信（`host.docker.internal`）を使用します�
 
 ### Claude Code 以外のAIツールを使う場合
 
-公式スクリプトの許可リストは Claude Code 向けです。Gemini CLI や他のAIツールを使う場合は、そのツールが必要とするドメインを追加する必要があります。
+公式スクリプトの許可リストは Claude Code 向けです。他のAIツールを使う場合は、そのツールが必要とするドメインを追加する必要があります。
 
 ### CLI Sandboxでの利用
 

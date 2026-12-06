@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # setup-hostmcp.py
 # ⚠️ This script is for use inside the container (sandbox) only. It does not work on the host OS.
-# Register HostMCP as an MCP server for AI tools (Claude Code, Gemini CLI)
+# Register HostMCP as an MCP server for Claude Code
 # @advertise: true
 #
-# Detects available AI tools and registers HostMCP as an SSE MCP server.
+# Registers HostMCP with Claude Code as an SSE MCP server (via the claude CLI,
+# or by editing .mcp.json when the CLI is not available).
 # Also checks registration status and connectivity. Designed for AI-driven setup:
 # AI can run --check to detect missing registration, then offer to register.
 #
@@ -16,7 +17,7 @@
 #   --status      Human-readable status report
 #   --url <url>   Custom HostMCP URL (default: detected from .sandbox/config/hostmcp.yaml's
 #                 server.port, else http://host.docker.internal:18080/sse)
-#   --unregister  Remove HostMCP from all detected AI tools
+#   --unregister  Remove HostMCP registration from Claude Code
 #   --help, -h    Show this help
 #
 # Examples:
@@ -26,9 +27,10 @@
 #   .sandbox/scripts/setup-hostmcp.py --unregister # Remove HostMCP registration
 # ---
 # ⚠️ このスクリプトはコンテナ（サンドボックス）内専用です。ホスト OS では動作しません。
-# HostMCP を AI ツール（Claude Code, Gemini CLI）に MCP サーバーとして登録
+# HostMCP を Claude Code に MCP サーバーとして登録
 #
-# 利用可能な AI ツールを検出し、HostMCP を SSE MCP サーバーとして登録します。
+# HostMCP を SSE MCP サーバーとして Claude Code に登録します（claude CLI を使い、
+# CLI がなければ .mcp.json を直接編集します）。
 # 登録状態と接続性のチェックも可能で、AI による自動セットアップに活用できます。
 # AI が --check で未登録を検出し、「登録しましょうか？」と提案する想定です。
 #
@@ -40,7 +42,7 @@
 #   --status      人向けのステータスレポート
 #   --url <url>   カスタム HostMCP URL（デフォルト: .sandbox/config/hostmcp.yaml の
 #                 server.port から自動検出、失敗時は http://host.docker.internal:18080/sse）
-#   --unregister  全 AI ツールから HostMCP を削除
+#   --unregister  Claude Code から HostMCP の登録を削除
 #   --help, -h    ヘルプ表示
 
 import json
@@ -105,8 +107,7 @@ def get_messages(lang_ja: bool) -> dict:
             "START_HINT": "ホスト OS で HostMCP を起動してください:",
             "NEXT_STEPS": "次のステップ",
             "CLAUDE_RECONNECT": "Claude Code: /mcp → Reconnect を実行",
-            "GEMINI_RESTART": "Gemini CLI: セッションを再起動",
-            "NO_AI_TOOLS": "AI ツールが見つかりません（claude / gemini どちらも未インストール）",
+            "NO_AI_TOOLS": "登録先が見つかりません（claude CLI も .mcp.json / .mcp.json.example もありません）",
             "UNREGISTER_TITLE": "🔗 HostMCP 登録解除",
             "UNREGISTERED": "削除済み",
             "NOT_FOUND": "未登録のためスキップ",
@@ -130,8 +131,7 @@ def get_messages(lang_ja: bool) -> dict:
         "START_HINT": "Start HostMCP on host OS:",
         "NEXT_STEPS": "Next Steps",
         "CLAUDE_RECONNECT": "Claude Code: Run /mcp -> Reconnect",
-        "GEMINI_RESTART": "Gemini CLI: Restart the session",
-        "NO_AI_TOOLS": "No AI tools found (neither claude nor gemini)",
+        "NO_AI_TOOLS": "Nothing to register with (no claude CLI, .mcp.json, or .mcp.json.example)",
         "UNREGISTER_TITLE": "🔗 HostMCP Unregister",
         "UNREGISTERED": "Removed",
         "NOT_FOUND": "Not registered, skipping",
@@ -223,7 +223,7 @@ def show_help(msgs: dict) -> None:
     print("  --check       Silent check (exit: 0=connected, 1=not registered, 2=offline)")
     print("  --status      Human-readable status report")
     print(f"  --url <url>   Custom HostMCP URL (default: {DEFAULT_URL})")
-    print("  --unregister  Remove HostMCP from all AI tools")
+    print("  --unregister  Remove HostMCP registration from Claude Code")
     print("  --help, -h    Show this help")
     print()
     print(f"{msgs['HELP_EXAMPLES']}:")
@@ -274,20 +274,10 @@ def has_claude() -> bool:
     return shutil.which("claude") is not None
 
 
-def has_gemini() -> bool:
-    return shutil.which("gemini") is not None
-
-
 # Claude registration is possible via .mcp.json or .mcp.json.example even without claude CLI
 # claude CLI がなくても .mcp.json / .mcp.json.example 経由で登録可能
 def can_register_claude() -> bool:
     return has_claude() or (WORKSPACE / ".mcp.json").is_file() or (WORKSPACE / ".mcp.json.example").is_file()
-
-
-# Gemini registration is possible via .gemini/settings.json even without gemini CLI
-# gemini CLI がなくても .gemini/settings.json 経由で登録可能
-def can_register_gemini() -> bool:
-    return has_gemini() or (WORKSPACE / ".gemini" / "settings.json").is_file()
 
 
 # ─── Registration detection / 登録検出 ────────────────────────
@@ -321,18 +311,6 @@ def is_claude_registered() -> bool:
             return True
         if _json_has_key(claude_json, "mcpServers", DKMCP_NAME):
             return True
-
-    return False
-
-
-def is_gemini_registered() -> bool:
-    project_settings = WORKSPACE / ".gemini" / "settings.json"
-    if project_settings.is_file() and _json_has_key(project_settings, "mcpServers", DKMCP_NAME):
-        return True
-
-    user_settings = HOME / ".gemini" / "settings.json"
-    if user_settings.is_file() and _json_has_key(user_settings, "mcpServers", DKMCP_NAME):
-        return True
 
     return False
 
@@ -385,32 +363,6 @@ def register_claude(url: str) -> bool:
     return True
 
 
-def register_gemini(url: str) -> bool:
-    # Primary: use gemini CLI (official method)
-    if has_gemini():
-        result = subprocess.run(
-            ["gemini", "mcp", "add", "--transport", "sse", DKMCP_NAME, url],
-            cwd=WORKSPACE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        return result.returncode == 0
-
-    # Fallback: write .gemini/settings.json directly
-    settings = WORKSPACE / ".gemini" / "settings.json"
-    settings.parent.mkdir(parents=True, exist_ok=True)
-    if settings.is_file():
-        try:
-            data = json.loads(settings.read_text())
-        except (OSError, json.JSONDecodeError):
-            return False
-    else:
-        data = {"mcpServers": {}}
-    if not isinstance(data, dict):
-        return False
-    data.setdefault("mcpServers", {})[DKMCP_NAME] = {"url": url, "type": "sse"}
-    write_json_atomic(settings, data)
-    return True
-
-
 # ─── Unregistration / 登録解除 ────────────────────────────────
 
 def unregister_claude() -> bool:
@@ -440,42 +392,15 @@ def unregister_claude() -> bool:
     return removed
 
 
-def unregister_gemini() -> bool:
-    removed = False
-
-    # Remove from project settings
-    settings = WORKSPACE / ".gemini" / "settings.json"
-    if settings.is_file():
-        try:
-            data = json.loads(settings.read_text())
-        except (OSError, json.JSONDecodeError):
-            data = None
-        if isinstance(data, dict) and DKMCP_NAME in data.get("mcpServers", {}):
-            del data["mcpServers"][DKMCP_NAME]
-            write_json_atomic(settings, data)
-            removed = True
-
-    # Remove via CLI (handles user scope)
-    if has_gemini():
-        result = subprocess.run(
-            ["gemini", "mcp", "remove", DKMCP_NAME],
-            cwd=WORKSPACE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        if result.returncode == 0:
-            removed = True
-
-    return removed
-
-
 # ─── Mode: check / チェックモード ─────────────────────────────
 # Returns: 0=registered+connected, 1=not registered, 2=registered but offline
 
 def mode_check(url: str) -> None:
     # Registration state is read from config files directly, so it must be
-    # checked regardless of whether the claude/gemini CLI is on PATH right
+    # checked regardless of whether the claude CLI is on PATH right
     # now (e.g. CI runners without the CLI installed still have a
     # ~/.claude.json with hostmcp registered).
-    registered = is_claude_registered() or is_gemini_registered()
+    registered = is_claude_registered()
 
     if not registered:
         sys.exit(1)
@@ -501,14 +426,6 @@ def mode_status(msgs: dict, url: str) -> None:
             warn(f"[Claude] {msgs['NOT_REGISTERED']}")
     else:
         print(f"  {DIM}[Claude] {msgs['CLI_NOT_FOUND']}{NC}")
-
-    if can_register_gemini():
-        if is_gemini_registered():
-            ok(f"[Gemini] {msgs['REGISTERED']}")
-        else:
-            warn(f"[Gemini] {msgs['NOT_REGISTERED']}")
-    else:
-        print(f"  {DIM}[Gemini] {msgs['CLI_NOT_FOUND']}{NC}")
 
     print()
 
@@ -552,22 +469,6 @@ def mode_default(msgs: dict, url: str) -> None:
             else:
                 err(f"[Claude] {msgs['REGISTER_FAILED']}")
 
-    # Gemini
-    if can_register_gemini():
-        has_any_tool = True
-        if is_gemini_registered():
-            ok(f"[Gemini] {msgs['ALREADY_REGISTERED']}")
-        else:
-            info(f"[Gemini] {msgs['REGISTERING']}")
-            if register_gemini(url):
-                if has_gemini():
-                    ok(f"[Gemini] {msgs['REGISTERED_OK']}")
-                else:
-                    ok(f"[Gemini] {msgs['REGISTERED_FALLBACK']}")
-                any_new = True
-            else:
-                err(f"[Gemini] {msgs['REGISTER_FAILED']}")
-
     # No tools found
     if not has_any_tool:
         warn(msgs["NO_AI_TOOLS"])
@@ -595,8 +496,6 @@ def mode_default(msgs: dict, url: str) -> None:
         print("──────────────────────────────────────")
         if has_claude():
             info(msgs["CLAUDE_RECONNECT"])
-        if has_gemini():
-            info(msgs["GEMINI_RESTART"])
 
     print()
     print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
@@ -615,12 +514,6 @@ def mode_unregister(msgs: dict) -> None:
             ok(f"[Claude] {msgs['UNREGISTERED']}")
         else:
             print(f"  {DIM}[Claude] {msgs['NOT_FOUND']}{NC}")
-
-    if can_register_gemini():
-        if unregister_gemini():
-            ok(f"[Gemini] {msgs['UNREGISTERED']}")
-        else:
-            print(f"  {DIM}[Gemini] {msgs['NOT_FOUND']}{NC}")
 
     print()
     print("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")

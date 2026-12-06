@@ -1,8 +1,14 @@
-# .aiexclude - Gemini Code Assist exclusion file
-# .aiexclude - Gemini Code Assist 除外ファイル
+# .aiexclude - secret patterns (gitignore syntax)
+# .aiexclude - 秘匿パターン（gitignore 形式）
 #
-# This file tells Gemini Code Assist which files to exclude from AI access.
-# このファイルは Gemini Code Assist に対してAIアクセスから除外するファイルを指定します。
+# Uses Gemini Code Assist's exclusion-file format. HostMCP imports these
+# patterns as blocked paths (blocked_paths.auto_import.gemini_settings), and
+# check-secret-sync.py warns if a matching file is not hidden in
+# docker-compose.yml.
+# Gemini Code Assist の除外ファイルの形式を使っている。HostMCP はこのパターンを
+# ブロック対象として読み込み（blocked_paths.auto_import.gemini_settings）、
+# check-secret-sync.py は該当するファイルが docker-compose.yml で隠されて
+# いなければ警告する。
 #
 # Syntax: gitignore-style patterns
 # 構文: gitignore形式のパターン

@@ -56,10 +56,6 @@ RUN curl -fsSL "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/
 # Claude Code インストール
 RUN npm install -g @anthropic-ai/claude-code
 
-# Install Gemini CLI
-# Gemini CLI インストール
-RUN npm install -g @google/gemini-cli
-
 # Configure sudoers (allow only package managers)
 # ⚠️ SECURITY: npm/pip3 sudo can be exploited via malicious packages.
 #    See README.md "Security Features" for mitigation options.

@@ -46,7 +46,6 @@ info() {
 # テスト環境のセットアップ
 setup() {
     TEST_WORKSPACE=$(mktemp -d)
-    mkdir -p "$TEST_WORKSPACE/.gemini"
 }
 
 # Cleanup test environment
@@ -114,7 +113,7 @@ test_check_not_registered() {
 
     setup
 
-    # Empty workspace with no .mcp.json, no Claude config, no Gemini config
+    # Empty workspace with no .mcp.json and no Claude config
     local exit_code=0
     WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" "$SCRIPT" --check 2>/dev/null || exit_code=$?
 
@@ -214,7 +213,7 @@ test_register_fallback_creates_mcp_json() {
 }
 EOF
 
-    # Run with PATH that excludes claude/gemini to force fallback
+    # Run with PATH that excludes claude to force fallback
     WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="/usr/bin:/bin" \
         "$SCRIPT" 2>/dev/null || true
 
@@ -248,7 +247,7 @@ test_register_preserves_existing_entries() {
 }
 EOF
 
-    # Run with PATH that excludes claude/gemini
+    # Run with PATH that excludes claude
     WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="/usr/bin:/bin" \
         "$SCRIPT" 2>/dev/null || true
 
@@ -492,7 +491,7 @@ test_status_output() {
     local ok=true
 
     # Should contain tool names
-    if ! echo "$output" | grep -qi "Claude\|Gemini"; then
+    if ! echo "$output" | grep -qi "Claude"; then
         fail "--status missing tool names"
         ok=false
     fi
@@ -517,7 +516,7 @@ test_no_tools_found() {
     echo "=== Test: No tools found exits with error ==="
 
     setup
-    # No claude CLI, no gemini CLI, no .mcp.json, no .mcp.json.example
+    # No claude CLI, no .mcp.json, no .mcp.json.example
 
     local exit_code=0
     WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="/usr/bin:/bin" \
@@ -605,137 +604,8 @@ EOF
     cleanup
 }
 
-# Test 13: Gemini registration creates .gemini/settings.json
-# テスト13: Gemini 登録で .gemini/settings.json が作成されるか
-test_gemini_register_creates_settings() {
-    echo ""
-    echo "=== Test: Gemini registration creates .gemini/settings.json ==="
-
-    setup
-
-    # Simulate gemini CLI with a stub that writes settings.json
-    local stub_dir="$TEST_WORKSPACE/bin"
-    mkdir -p "$stub_dir"
-    cat > "$stub_dir/gemini" << 'STUB'
-#!/bin/bash
-# Stub: simulate gemini mcp add by writing settings.json
-# Args: gemini mcp add --transport sse <name> <url>
-if [[ "$1" == "mcp" && "$2" == "add" ]]; then
-    mkdir -p "$HOME/.gemini"
-    jq -n --arg name "$5" --arg url "$6" \
-        '{"mcpServers":{($name):{"url":$url,"type":"sse"}}}' > "$HOME/.gemini/settings.json"
-    exit 0
-fi
-exit 1
-STUB
-    chmod +x "$stub_dir/gemini"
-
-    WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="$stub_dir:/usr/bin:/bin" \
-        "$SCRIPT" 2>/dev/null || true
-
-    if [ -f "$TEST_WORKSPACE/.gemini/settings.json" ] && \
-       jq -e '.mcpServers.hostmcp' "$TEST_WORKSPACE/.gemini/settings.json" >/dev/null 2>&1; then
-        pass "Gemini registration creates settings.json with hostmcp entry"
-    else
-        fail "Gemini registration did not create settings.json with hostmcp entry"
-    fi
-
-    cleanup
-}
-
-# Test 14: Gemini --unregister removes hostmcp from .gemini/settings.json
-# テスト14: Gemini の --unregister で hostmcp が削除されるか
-test_gemini_unregister() {
-    echo ""
-    echo "=== Test: Gemini --unregister removes hostmcp ==="
-
-    setup
-
-    # Create .gemini/settings.json with hostmcp and another entry
-    mkdir -p "$TEST_WORKSPACE/.gemini"
-    cat > "$TEST_WORKSPACE/.gemini/settings.json" << 'EOF'
-{
-  "mcpServers": {
-    "hostmcp": {
-      "type": "sse",
-      "url": "http://host.docker.internal:18080/sse"
-    },
-    "other-mcp": {
-      "type": "stdio",
-      "command": "/usr/bin/other"
-    }
-  }
-}
-EOF
-
-    # Need gemini stub in PATH for has_gemini guard in mode_unregister
-    local stub_dir="$TEST_WORKSPACE/bin"
-    mkdir -p "$stub_dir"
-    cat > "$stub_dir/gemini" << 'STUB'
-#!/bin/bash
-# Stub: gemini CLI exists but mcp remove fails (JSON removal handled by script directly)
-exit 1
-STUB
-    chmod +x "$stub_dir/gemini"
-
-    WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="$stub_dir:/usr/bin:/bin" \
-        "$SCRIPT" --unregister 2>/dev/null || true
-
-    if ! jq -e '.mcpServers.hostmcp' "$TEST_WORKSPACE/.gemini/settings.json" >/dev/null 2>&1 && \
-       jq -e '.mcpServers["other-mcp"]' "$TEST_WORKSPACE/.gemini/settings.json" >/dev/null 2>&1; then
-        pass "--unregister removes hostmcp from Gemini, preserves others"
-    else
-        fail "--unregister did not correctly handle Gemini settings"
-    fi
-
-    cleanup
-}
-
-# Test 15: Detection finds hostmcp in .gemini/settings.json
-# テスト15: .gemini/settings.json で hostmcp を検出するか
-test_detect_gemini_registered() {
-    echo ""
-    echo "=== Test: Detection finds hostmcp in .gemini/settings.json ==="
-
-    setup
-
-    # Create .gemini/settings.json with hostmcp + gemini stub
-    mkdir -p "$TEST_WORKSPACE/.gemini"
-    cat > "$TEST_WORKSPACE/.gemini/settings.json" << 'EOF'
-{
-  "mcpServers": {
-    "hostmcp": {
-      "type": "sse",
-      "url": "http://host.docker.internal:18080/sse"
-    }
-  }
-}
-EOF
-
-    local stub_dir="$TEST_WORKSPACE/bin"
-    mkdir -p "$stub_dir"
-    cat > "$stub_dir/gemini" << 'STUB'
-#!/bin/bash
-exit 0
-STUB
-    chmod +x "$stub_dir/gemini"
-
-    local exit_code=0
-    WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="$stub_dir:/usr/bin:/bin" \
-        "$SCRIPT" --check --url "http://localhost:1/sse" 2>/dev/null || exit_code=$?
-
-    # Should be 2 (registered but offline), not 1 (not registered)
-    if [ "$exit_code" -eq 2 ]; then
-        pass "Detection finds hostmcp in .gemini/settings.json"
-    else
-        fail "Detection returned $exit_code, expected 2 (registered but offline)"
-    fi
-
-    cleanup
-}
-
-# Test 16: Registration failure shows error message (not crash)
-# テスト16: 登録失敗時にエラーメッセージが表示され、クラッシュしないか
+# Test 13: Registration failure shows error message (not crash)
+# テスト13: 登録失敗時にエラーメッセージが表示され、クラッシュしないか
 test_register_failure_shows_error() {
     echo ""
     echo "=== Test: Registration failure shows error message ==="
@@ -768,10 +638,10 @@ STUB
     cleanup
 }
 
-# Test 16b: Malformed .mcp.json (JSON array, not an object) does not crash
+# Test 13b: Malformed .mcp.json (JSON array, not an object) does not crash
 # the script -- it should be treated as a registration failure, same as
 # invalid JSON, not propagate an unhandled exception.
-# テスト16b: .mcp.json がJSONオブジェクトでない場合（配列など）にクラッシュ
+# テスト13b: .mcp.json がJSONオブジェクトでない場合（配列など）にクラッシュ
 # せず、不正なJSONと同様に登録失敗として扱われるか
 test_malformed_mcp_json_root_does_not_crash() {
     echo ""
@@ -799,63 +669,224 @@ test_malformed_mcp_json_root_does_not_crash() {
     cleanup
 }
 
-# Test 16c: Malformed .gemini/settings.json (JSON array, not an object) does
-# not crash the script -- register_gemini's fallback path must treat this as
-# failure, same as register_claude's equivalent guard tested above.
-# テスト16c: .gemini/settings.json がJSONオブジェクトでない場合（配列など）に
-# クラッシュせず、register_claude と同様に登録失敗として扱われるか
-test_gemini_malformed_settings_json_root_does_not_crash() {
+# ─── Claude Code only: Gemini config is ignored / Claude Code のみ: Gemini の設定は無視する ───
+#
+# setup-hostmcp.py registers HostMCP with Claude Code only. These tests put a
+# gemini stub on PATH and a .gemini/settings.json in the workspace, and check
+# that neither is read, written, or invoked. setup() creates neither, so each
+# test creates its own .gemini directory and stub. The stub must be
+# executable -- otherwise it would not be found on PATH and the "not called"
+# checks would pass vacuously. PATH excludes /usr/local/bin, where the real
+# claude and gemini CLIs live.
+# setup-hostmcp.py は HostMCP を Claude Code にだけ登録する。以下のテストは、
+# PATH に gemini スタブを、ワークスペースに .gemini/settings.json を置き、
+# どちらも読み書き・呼び出しされないことを確かめる。setup() はどちらも作らない
+# ので、.gemini ディレクトリとスタブは各テストが自分で作る。スタブには実行権限が
+# 必要で、ないと PATH で見つからず「呼ばれない」確認が無条件に通ってしまう。
+# PATH には、本物の claude / gemini CLI がある /usr/local/bin を含めない。
+
+# Create a gemini stub that records each invocation in $TEST_WORKSPACE/gemini-called
+# 呼ばれるたびに $TEST_WORKSPACE/gemini-called に記録する gemini スタブを作る
+create_recording_gemini_stub() {
+    local stub_dir="$1"
+    mkdir -p "$stub_dir"
+    cat > "$stub_dir/gemini" << STUB
+#!/bin/bash
+echo "\$*" >> "$TEST_WORKSPACE/gemini-called"
+exit 0
+STUB
+    chmod +x "$stub_dir/gemini"
+}
+
+# Write a .gemini/settings.json that already has a hostmcp entry
+# hostmcp のエントリを持つ .gemini/settings.json を書く
+write_gemini_settings_with_hostmcp() {
+    mkdir -p "$TEST_WORKSPACE/.gemini"
+    cat > "$TEST_WORKSPACE/.gemini/settings.json" << 'EOF'
+{
+  "mcpServers": {
+    "hostmcp": {
+      "url": "http://host.docker.internal:18080/sse",
+      "type": "sse"
+    }
+  }
+}
+EOF
+}
+
+# Test 14: --check ignores a hostmcp entry in .gemini/settings.json
+# テスト14: --check は .gemini/settings.json の hostmcp を登録とみなさない
+test_check_ignores_gemini_settings() {
     echo ""
-    echo "=== Test: Malformed .gemini/settings.json (array root) does not crash ==="
+    echo "=== Test: --check ignores hostmcp in .gemini/settings.json ==="
 
     setup
+    local stub_dir="$TEST_WORKSPACE/bin"
+    create_recording_gemini_stub "$stub_dir"
+    write_gemini_settings_with_hostmcp
 
-    echo '[]' > "$TEST_WORKSPACE/.gemini/settings.json"
-
-    local output
     local exit_code=0
-    output=$(WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="/usr/bin:/bin" \
-        "$SCRIPT" 2>&1) || exit_code=$?
+    WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="$stub_dir:/usr/bin:/bin" \
+        "$SCRIPT" --check --url "http://localhost:1/sse" 2>/dev/null || exit_code=$?
 
-    if echo "$output" | grep -qi "traceback\|attributeerror"; then
-        fail "Script crashed with an unhandled Python exception: $output"
-    elif echo "$output" | grep -qi "failed\|失敗"; then
-        pass "Malformed .gemini/settings.json root is treated as a graceful registration failure"
+    if [ "$exit_code" -eq 1 ]; then
+        pass "--check returns 1 when only .gemini/settings.json has hostmcp"
     else
-        fail "Expected a graceful failure message, got: $output"
+        fail "--check returned $exit_code, expected 1 (Gemini config must not count as registered)"
+    fi
+
+    # With .gemini/settings.json still present, a Claude registration must be
+    # seen (2 = registered but offline). A crash would also exit 1, so this
+    # second run is what tells "ignored Gemini" apart from "failed".
+    # .gemini/settings.json を残したまま Claude 側に登録すると、2（登録済みだが
+    # オフライン）が返るはず。異常終了も 1 になるので、この2回目で「Gemini を
+    # 無視した」と「失敗した」を区別する。
+    cat > "$TEST_WORKSPACE/.mcp.json" << 'EOF'
+{"mcpServers": {"hostmcp": {"type": "sse", "url": "http://host.docker.internal:18080/sse"}}}
+EOF
+    exit_code=0
+    WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="$stub_dir:/usr/bin:/bin" \
+        "$SCRIPT" --check --url "http://localhost:1/sse" 2>/dev/null || exit_code=$?
+
+    if [ "$exit_code" -eq 2 ]; then
+        pass "--check still sees the Claude registration while .gemini/settings.json exists"
+    else
+        fail "--check returned $exit_code with .mcp.json registered, expected 2"
     fi
 
     cleanup
 }
 
-# Test 17: Gemini CLI failure shows error message (not crash)
-# テスト17: Gemini CLI 失敗時にエラーメッセージが表示されるか
-test_gemini_register_failure_shows_error() {
+# Test 15: --status shows no [Gemini] line
+# テスト15: --status に [Gemini] の行が出ない
+test_status_has_no_gemini_line() {
     echo ""
-    echo "=== Test: Gemini CLI failure shows error message ==="
+    echo "=== Test: --status shows no [Gemini] line ==="
 
     setup
-
-    # has_gemini needs to be true → gemini stub in PATH
-    # register_gemini: has_gemini → tries CLI → fails → returns non-zero
-    # mode_default: shows error message (new behavior)
     local stub_dir="$TEST_WORKSPACE/bin"
-    mkdir -p "$stub_dir"
-    cat > "$stub_dir/gemini" << 'STUB'
-#!/bin/bash
-# Stub: exists in PATH but mcp add fails
-exit 1
-STUB
-    chmod +x "$stub_dir/gemini"
+    create_recording_gemini_stub "$stub_dir"
+    write_gemini_settings_with_hostmcp
 
-    local output
+    local output exit_code=0
     output=$(WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="$stub_dir:/usr/bin:/bin" \
-        "$SCRIPT" 2>&1) || true
+        "$SCRIPT" --status --url "http://localhost:1/sse" 2>&1) || exit_code=$?
 
-    if echo "$output" | grep -qi "\[Gemini\].*failed\|\[Gemini\].*失敗"; then
-        pass "Gemini CLI failure shows error message"
+    if [ "$exit_code" -eq 0 ]; then
+        pass "--status exits 0 while .gemini/settings.json exists"
     else
-        fail "Gemini CLI failure did not show error message"
+        fail "--status exited $exit_code, expected 0: $output"
+    fi
+
+    if echo "$output" | grep -q "\[Claude\]"; then
+        pass "--status output has a [Claude] line"
+    else
+        fail "--status output should contain a [Claude] line"
+    fi
+
+    if ! echo "$output" | grep -q "\[Gemini\]"; then
+        pass "--status output has no [Gemini] line"
+    else
+        fail "--status output should not contain a [Gemini] line"
+    fi
+
+    cleanup
+}
+
+# Test 16: Default mode neither invokes gemini nor writes .gemini/settings.json
+# テスト16: 既定モードは gemini を呼ばず、.gemini/settings.json も書き換えない
+test_register_ignores_gemini() {
+    echo ""
+    echo "=== Test: Default mode does not register with Gemini ==="
+
+    setup
+    local stub_dir="$TEST_WORKSPACE/bin"
+    create_recording_gemini_stub "$stub_dir"
+    # .gemini/settings.json exists but has no hostmcp entry yet
+    # .gemini/settings.json はあるが、hostmcp のエントリはまだない
+    mkdir -p "$TEST_WORKSPACE/.gemini"
+    echo '{"mcpServers": {}}' > "$TEST_WORKSPACE/.gemini/settings.json"
+    local before
+    before=$(cat "$TEST_WORKSPACE/.gemini/settings.json")
+    # Claude side can register through the .mcp.json.example fallback
+    # Claude 側は .mcp.json.example のフォールバックで登録できる状態にする
+    echo '{"mcpServers": {}}' > "$TEST_WORKSPACE/.mcp.json.example"
+
+    local exit_code=0
+    WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="$stub_dir:/usr/bin:/bin" \
+        "$SCRIPT" --url "http://localhost:1/sse" >/dev/null 2>&1 || exit_code=$?
+
+    if [ "$exit_code" -eq 0 ]; then
+        pass "Default mode exits 0 while .gemini/settings.json exists"
+    else
+        fail "Default mode exited $exit_code, expected 0"
+    fi
+
+    if [ -f "$TEST_WORKSPACE/.mcp.json" ] && grep -q '"hostmcp"' "$TEST_WORKSPACE/.mcp.json"; then
+        pass "Default mode registers hostmcp in .mcp.json"
+    else
+        fail "Default mode should create .mcp.json with a hostmcp entry"
+    fi
+
+    if [ ! -e "$TEST_WORKSPACE/gemini-called" ]; then
+        pass "gemini CLI is not invoked in default mode"
+    else
+        fail "gemini CLI should not be invoked (called with: $(cat "$TEST_WORKSPACE/gemini-called"))"
+    fi
+
+    if [ "$(cat "$TEST_WORKSPACE/.gemini/settings.json")" = "$before" ]; then
+        pass ".gemini/settings.json is left unchanged in default mode"
+    else
+        fail ".gemini/settings.json should not be modified"
+    fi
+
+    cleanup
+}
+
+# Test 17: --unregister leaves .gemini/settings.json untouched
+# テスト17: --unregister は .gemini/settings.json に触れない
+test_unregister_ignores_gemini() {
+    echo ""
+    echo "=== Test: --unregister does not touch .gemini/settings.json ==="
+
+    setup
+    local stub_dir="$TEST_WORKSPACE/bin"
+    create_recording_gemini_stub "$stub_dir"
+    write_gemini_settings_with_hostmcp
+    local before
+    before=$(cat "$TEST_WORKSPACE/.gemini/settings.json")
+    # Register hostmcp on the Claude side so --unregister has work to do there
+    # Claude 側にも hostmcp を登録しておき、--unregister が Claude 側で動く状態にする
+    cat > "$TEST_WORKSPACE/.mcp.json" << 'EOF'
+{"mcpServers": {"hostmcp": {"type": "sse", "url": "http://host.docker.internal:18080/sse"}}}
+EOF
+
+    local exit_code=0
+    WORKSPACE="$TEST_WORKSPACE" HOME="$TEST_WORKSPACE" PATH="$stub_dir:/usr/bin:/bin" \
+        "$SCRIPT" --unregister --url "http://localhost:1/sse" >/dev/null 2>&1 || exit_code=$?
+
+    if [ "$exit_code" -eq 0 ]; then
+        pass "--unregister exits 0 while .gemini/settings.json exists"
+    else
+        fail "--unregister exited $exit_code, expected 0"
+    fi
+
+    if ! grep -q '"hostmcp"' "$TEST_WORKSPACE/.mcp.json"; then
+        pass "--unregister removes hostmcp from .mcp.json"
+    else
+        fail "--unregister should remove hostmcp from .mcp.json"
+    fi
+
+    if [ "$(cat "$TEST_WORKSPACE/.gemini/settings.json")" = "$before" ]; then
+        pass ".gemini/settings.json is left unchanged by --unregister"
+    else
+        fail ".gemini/settings.json should not be modified by --unregister"
+    fi
+
+    if [ ! -e "$TEST_WORKSPACE/gemini-called" ]; then
+        pass "gemini CLI is not invoked by --unregister"
+    else
+        fail "gemini CLI should not be invoked by --unregister"
     fi
 
     cleanup
@@ -885,13 +916,12 @@ main() {
     test_no_tools_found
     test_detect_claude_user_scope
     test_detect_claude_project_scope
-    test_gemini_register_creates_settings
-    test_gemini_unregister
-    test_detect_gemini_registered
     test_register_failure_shows_error
     test_malformed_mcp_json_root_does_not_crash
-    test_gemini_malformed_settings_json_root_does_not_crash
-    test_gemini_register_failure_shows_error
+    test_check_ignores_gemini_settings
+    test_status_has_no_gemini_line
+    test_register_ignores_gemini
+    test_unregister_ignores_gemini
 
     echo ""
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

@@ -26,7 +26,7 @@ AI Sandbox + HostMCP の仕組みを図解で詳しく説明します。
 │  │ Docker Engine      │                         │ │   │
 │  │                    │                         │ │   │
 │  │   AI Sandbox  ←────┘                         │ │   │
-│  │    ├─ Claude Code / Gemini                   │ │   │
+│  │    ├─ Claude Code                            │ │   │
 │  │    ├─ SandboxMCP (stdio)                     │ │   │
 │  │    └─ secrets/ → empty (hidden)              │ │   │
 │  │                                              │ │   │
@@ -53,7 +53,7 @@ AI Sandbox + HostMCP の仕組みを図解で詳しく説明します。
 │
 └── Docker Engine
     ├── AI Sandbox (AI環境)
-    │   ├── Claude Code / Gemini
+    │   ├── Claude Code
     │   ├── SandboxMCP (stdio)
     │   └── secrets/ → 空（隠蔽）
     │
@@ -197,7 +197,7 @@ hostmcp.exec_command("securenote-api", "npm test")
 
 - **非rootユーザー**: `node` ユーザーとして実行
 - **制限されたsudo**: パッケージマネージャーのみ（apt、npm、pip）
-- **認証情報の永続化**: `.claude/`、`.config/gcloud/` 用の名前付きボリューム
+- **認証情報の永続化**: `.claude/` 用の名前付きボリューム
 
 > ⚠️ **セキュリティ注意: npm/pip3 sudoのリスク**
 >
@@ -280,7 +280,6 @@ SandboxMCPは、プロジェクト固有のスクリプトやツールを自動�
 │                                                     │
 │  ┌─────────────────┐      ┌─────────────────────┐  │
 │  │ Claude Code     │ ←──→ │ SandboxMCP (stdio)  │  │
-│  │ Gemini CLI      │      │                     │  │
 │  └─────────────────┘      │ • list_scripts      │  │
 │                           │ • get_script_info   │  │
 │                           │ • run_script        │  │
@@ -320,9 +319,9 @@ SandboxMCP はコンテナ起動時に自動でインストール・登録され
 
 - **DevContainer**: `postStartCommand` で実行
 - **CLI Sandbox**: 起動スクリプト内で実行
-- **Claude Code / Gemini CLI 両対応**: CLIがインストールされていれば登録
+- **Claude Code**: `claude` CLI がインストールされていれば登録
 
-手動登録が必要な場合（Gemini CLI では `claude` を `gemini` に読み替え）：
+手動登録が必要な場合：
 
 ```bash
 claude mcp add sandbox-mcp sandbox-mcp   # 登録

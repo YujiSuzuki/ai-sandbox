@@ -45,7 +45,7 @@ AIコーディングエージェントは、プロジェクトディレクトリ
 > |---|---|---|
 > | **A（推奨・標準）** | この Dev Container 内で AI と HostMCP をセットで使う | あり — サンドボックスには Docker ソケットがなく、外に出る唯一の経路が HostMCP |
 > | **B（限定用途）** | HostMCP 単体を、Claude Desktop のような GUI 専用 MCP クライアントから使う | あり — クライアント自身に Docker やホストへの他の経路がない |
-> | **C（効果なし）** | HostMCP 単体を、ホスト OS で動く CLI（Claude Code, Gemini CLI 等）から使う | **なし** — 理由は下記 |
+> | **C（効果なし）** | HostMCP 単体を、ホスト OS で動く CLI（Claude Code 等）から使う | **なし** — 理由は下記 |
 >
 > **パターンCには保護効果がありません。** ホスト OS 上で直接動く CLI は OS レベルの権限をすでに持っており、`docker` コマンドやホストツールを HostMCP を介さず直接実行できてしまいます。つまり HostMCP を経由しても、それによって防げるものは何もなく、単に一段階余計な手間が増えるだけです。パターンBのスタンドアロンセットアップについては [HostMCP README](https://github.com/YujiSuzuki/hostmcp#readme) を参照してください。
 
@@ -168,7 +168,7 @@ AIは `.env` の中身を一切見ずに、決済ロジックの実装やレビ�
 | 構成 | 必要なもの |
 |------|-----------|
 | **Sandbox（CLIのみ）** | Docker のみ |
-| **Sandbox + HostMCP** | Docker + [HostMCP](https://github.com/YujiSuzuki/hostmcp)（`go install` の場合はGoが必要。[プレビルド済みバイナリ](docs/getting-started.ja.md#ステップ-1-前提条件を確認する)ならGo不要）+ [MCP対応AIツール](#対応aiツール) |
+| **Sandbox + HostMCP** | Docker + [HostMCP](https://github.com/YujiSuzuki/hostmcp)（`go install` の場合はGoが必要。[プレビルド済みバイナリ](docs/getting-started.ja.md#ステップ-1-前提条件を確認する)ならGo不要）+ MCP 対応の AI ツール |
 
 ## しくみ（概要）
 
@@ -261,9 +261,6 @@ AI Sandbox内のシェルで：
 ```bash
 # Claude Code
 claude mcp add --transport sse --scope user hostmcp http://host.docker.internal:18080/sse
-
-# Gemini CLI
-gemini mcp add --transport sse hostmcp http://host.docker.internal:18080/sse
 ```
 
 </details>
@@ -472,7 +469,6 @@ workspace/
 │
 ├── cli_sandbox/             # CLI サンドボックス（代替環境）
 │   ├── claude.sh           # ターミナルから Claude Code を実行
-│   ├── gemini.sh           # ターミナルから Gemini CLI を実行
 │   ├── ai_sandbox.sh       # 汎用シェル（AI なしでデバッグ用）
 │   └── docker-compose.yml
 │
@@ -493,7 +489,7 @@ workspace/
 | **Sandbox保護** | 非rootユーザー、制限されたsudo、ホストOSのファイルにアクセス不可 |
 | **出力マスキング** | ログに含まれるパスワードやAPIキーをHostMCPが自動マスク |
 | **起動時の自動検証** | 起動するたびに秘匿設定の整合性を自動チェック。問題があれば警告表示 |
-| **未宣言シークレットの検出** | 名前パターンから秘密っぽいファイルを検出し、docker-compose.ymlで隠蔽されていないものを警告（.claude/settings.jsonだけでカバーされているファイルは、Readツールを拒否するだけでファイル自体は隠さないため、その旨の注記付きで引き続き警告対象）。ClaudeCodeはセッション開始時に自動で警告、または手動確認も可能 |
+| **未宣言シークレットの検出** | 名前パターンから秘密っぽいファイルを検出し、docker-compose.ymlで隠蔽されていないものを警告（.claude/settings.jsonだけでカバーされているファイルは、deny ルールが Claude Code の中でしか効かず、ファイル自体は隠さないため、その旨の注記付きで引き続き警告対象）。ClaudeCodeはセッション開始時に自動で警告、または手動確認も可能 |
 
 → 各機能の詳細・設定方法は [アーキテクチャ詳細](docs/architecture.ja.md)、起動時検証の詳細は [リファレンス](docs/reference.ja.md#起動時の自動検証) を参照
 
@@ -501,11 +497,14 @@ workspace/
 
 # 対応AIツール
 
-- ✅ **Claude Code** (Anthropic) - 完全なMCPサポート
-- ✅ **Gemini Code Assist** (Google) - Agentモードで MCP対応
-- ✅ **Gemini CLI** (Google) - MCP対応
-- ✅ **Cline** (VS Code拡張) - MCP統合（おそらく対応しています。未検証）
-- ⚠️ **GitHub Copilot** - Copilot Chat自体はMCPに対応していますが、本テンプレートはClaude Code/Gemini CLIのように`startup.sh`でHostMCP/SandboxMCPを自動登録する仕組みを持っていません。代わりに [.github/copilot-instructions.md](.github/copilot-instructions.md) で振る舞いルールを提供。（この環境では未検証ですが、`copilot mcp add --transport http hostmcp <url>` で登録できそうです。試したい方は[GitHub Copilot CLI のドキュメント](https://docs.github.com/ja/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers)を参照してください。）
+本テンプレートは作者が **Claude Code** で開発しているため、動作確認も Claude Code で行っています。HostMCP と SandboxMCP は `startup.sh` が自動で登録し、AI への指示は `CLAUDE.md` に書いてあります。ほかの AI ツール（Gemini CLI、Gemini Code Assist、Cursor、Copilot など）の設定ファイルは、メンテナンスを続けられないため含まれていません。
+
+ほかの AI ツールが使えないわけではありません。ボリュームマウントによるシークレットの隠蔽はファイルシステムのレベルで働くので、コンテナ内でどのツールを動かしても同じように効きます。ただし、セッション開始時の通知を会話に入れる hook は、Claude Code にしか設定していません。ほかのツールには、SandboxMCP が通知（git の状態、応答言語、未申告シークレットの警告など）をサーバーの instructions に直接入れて渡します。それを AI にどう見せるか（切り詰めるかどうかも含めて）はツール次第で、ここでは確かめていません。
+
+MCP に対応したほかのツールを使うときは、次の手順が必要です。
+- コンテナにそのツールを入れる（CLI なら `.sandbox/Dockerfile`、VS Code 拡張なら `.devcontainer/devcontainer.json`）
+- HostMCP と SandboxMCP を手動で登録する（接続先の URL とコマンドは[ステップ3](#ステップ3-hostmcpをmcpサーバーとして登録自動)と[SandboxMCP の自動登録](docs/architecture.ja.md#自動登録)を参照）。SandboxMCP は起動したディレクトリをワークスペースとして扱うので、ツールがワークスペースのルート以外のディレクトリからサーバーを起動する場合は `sandbox-mcp --workspace /workspace` として登録する。
+- `CLAUDE.md` をそのツール用のルールファイルに書き換える
 
 
 
@@ -549,7 +548,7 @@ A: はい！HashiCorp VaultやAWS Secrets Manager等と組み合わせられま�
 | [会話履歴検索ツール](docs/search-history.ja.md) | search-history の詳しい使い方 |
 | [ホストツール一覧](.sandbox/host-tools/README.ja.md) | 同梱ホストツールの詳しい使い方 |
 
-> **Note:** `docs/ai-guide.md` は AI アシスタント向けの参照ガイドです（CLAUDE.md・GEMINI.md から参照）。ユーザーが読む必要はありません。
+> **Note:** `docs/ai-guide.md` は AI アシスタント向けの参照ガイドです（CLAUDE.md から参照）。ユーザーが読む必要はありません。
 
 ## ライセンス
 

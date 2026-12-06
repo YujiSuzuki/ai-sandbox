@@ -338,7 +338,7 @@ def generate_notes(version: str, prev_tag: str, first_release: bool) -> str:
         hash_, _, msg = line.partition(" ")
         entry = f"- {msg} ({hash_})"
 
-        if re.search(r"(README|docs|Docs|CLAUDE\.md|GEMINI\.md|documentation)", msg):
+        if re.search(r"(README|docs|Docs|CLAUDE\.md|documentation)", msg):
             docs.append(entry)
         elif re.match(r"(Fix|Resolve|Correct)", msg):
             fixes.append(entry)

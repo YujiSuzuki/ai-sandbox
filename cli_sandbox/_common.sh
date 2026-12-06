@@ -3,8 +3,8 @@
 # Common functions for CLI sandbox scripts
 # CLI サンドボックススクリプト用の共通関数
 #
-# Usage: source this file from claude.sh, gemini.sh, ai_sandbox.sh
-# 使用法: claude.sh, gemini.sh, ai_sandbox.sh からこのファイルを source する
+# Usage: source this file from claude.sh, ai_sandbox.sh
+# 使用法: claude.sh, ai_sandbox.sh からこのファイルを source する
 #
 # Required variables (must be set before sourcing):
 # 必須変数（source 前に設定すること）:
@@ -21,12 +21,12 @@
 #       これは、同じ cli_sandbox/ テンプレートを使う別のワークスペース同士が、
 #       同じ名前付きボリュームで衝突しないようにするためです。下記の自動分離ブロックを参照。
 #
-# NOTE: claude.sh / gemini.sh / ai_sandbox.sh must set COMPOSE_PROJECT_NAME as
+# NOTE: claude.sh / ai_sandbox.sh must set COMPOSE_PROJECT_NAME as
 #       `COMPOSE_PROJECT_NAME=value` at line start — no default-value syntax like
 #       `${VAR:-default}`. .sandbox/scripts/test-advanced-features.sh detects each
 #       script's project name via `grep "^COMPOSE_PROJECT_NAME="`, which only
 #       matches a literal, unindented assignment.
-# 注意: claude.sh / gemini.sh / ai_sandbox.sh では、COMPOSE_PROJECT_NAME を
+# 注意: claude.sh / ai_sandbox.sh では、COMPOSE_PROJECT_NAME を
 #       `COMPOSE_PROJECT_NAME=value` の形で行頭に設定すること。`${VAR:-default}`
 #       のようなデフォルト値構文は使わない。.sandbox/scripts/test-advanced-features.sh
 #       が `grep "^COMPOSE_PROJECT_NAME="` で各スクリプトのプロジェクト名を検出しており、

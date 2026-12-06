@@ -32,7 +32,7 @@ This project is designed for local development environments and is not intended 
 > |---|---|---|
 > | **A (recommended)** | AI + HostMCP together, inside this Dev Container | Full — the sandbox has no Docker socket, so HostMCP is the only path out |
 > | **B (limited use)** | HostMCP standalone, driving a GUI-only MCP client (e.g. Claude Desktop) | Full — the client has no other way to reach Docker or the host |
-> | **C (no benefit)** | HostMCP standalone, driving a host-OS CLI (Claude Code, Gemini CLI, etc.) | **None** — see below |
+> | **C (no benefit)** | HostMCP standalone, driving a host-OS CLI (Claude Code, etc.) | **None** — see below |
 >
 > **Pattern C provides no protective benefit.** A CLI running directly on the host OS already has OS-level privileges and can call `docker`/host tools directly — it doesn't need to go through HostMCP to reach anything HostMCP would otherwise gate. Using HostMCP there just adds an extra hop with no corresponding safety gain. For Pattern B standalone setup, see [HostMCP README](https://github.com/YujiSuzuki/hostmcp#readme).
 
@@ -168,7 +168,7 @@ Run a separate [HostMCP instance per client](https://github.com/YujiSuzuki/hostm
 | Setup | Requirements |
 |-------|-------------|
 | **Sandbox (CLI only)** | Docker only |
-| **Sandbox + HostMCP** | Docker + [HostMCP](https://github.com/YujiSuzuki/hostmcp) (Go required if using `go install`; not needed with the [prebuilt binary](docs/getting-started.md#step-1-check-prerequisites)) + [MCP-compatible AI tool](#supported-ai-tools) |
+| **Sandbox + HostMCP** | Docker + [HostMCP](https://github.com/YujiSuzuki/hostmcp) (Go required if using `go install`; not needed with the [prebuilt binary](docs/getting-started.md#step-1-check-prerequisites)) + an MCP-compatible AI tool |
 
 ## How It Works (Overview)
 
@@ -259,9 +259,6 @@ In the AI Sandbox shell:
 ```bash
 # Claude Code
 claude mcp add --transport sse --scope user hostmcp http://host.docker.internal:18080/sse
-
-# Gemini CLI
-gemini mcp add --transport sse hostmcp http://host.docker.internal:18080/sse
 ```
 
 </details>
@@ -467,7 +464,6 @@ workspace/
 │
 ├── cli_sandbox/             # CLI Sandbox (alternative environment)
 │   ├── claude.sh           # Run Claude Code from terminal
-│   ├── gemini.sh           # Run Gemini CLI from terminal
 │   ├── ai_sandbox.sh       # General shell (for debugging without AI)
 │   └── docker-compose.yml
 │
@@ -488,7 +484,7 @@ See [Customization Guide](docs/customization.md) for how to add your own project
 | **Sandbox protection** | Non-root user, limited sudo, no access to host OS files |
 | **Output masking** | HostMCP automatically masks passwords and API keys in logs |
 | **Startup validation** | Automatically checks secret configuration consistency on every startup. Warns if issues are found |
-| **Undeclared secret detection** | Scans for secret-like files by name pattern and flags any not hidden by docker-compose.yml (files covered only by .claude/settings.json are still flagged, annotated as such, since that only blocks the Read tool and doesn't hide the file) — Claude Code is notified automatically at session start (or check manually) |
+| **Undeclared secret detection** | Scans for secret-like files by name pattern and flags any not hidden by docker-compose.yml (files covered only by .claude/settings.json are still flagged, annotated as such, since its deny rules work only inside Claude Code and don't hide the file) — Claude Code is notified automatically at session start (or check manually) |
 
 → For details and configuration, see [Architecture Details](docs/architecture.md). For startup validation details, see [Reference](docs/reference.md#startup-validation)
 
@@ -496,11 +492,14 @@ See [Customization Guide](docs/customization.md) for how to add your own project
 
 # Supported AI Tools
 
-- ✅ **Claude Code** (Anthropic) - Full MCP support
-- ✅ **Gemini Code Assist** (Google) - MCP support in Agent mode
-- ✅ **Gemini CLI** (Google) - MCP support
-- ✅ **Cline** (VS Code extension) - MCP integration (likely supported, unverified)
-- ⚠️ **GitHub Copilot** - Copilot Chat supports MCP, but this template doesn't auto-register HostMCP/SandboxMCP for it (unlike Claude Code/Gemini CLI, where `startup.sh` does this automatically); behavioral rules are instead provided via [.github/copilot-instructions.md](.github/copilot-instructions.md). (Untested here, but `copilot mcp add --transport http hostmcp <url>` looks promising if you want to try — see [GitHub Copilot CLI docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers).)
+The maintainer develops this template with **Claude Code** (Anthropic), so that is the tool it is tested with: `startup.sh` registers HostMCP/SandboxMCP with it automatically, and `CLAUDE.md` holds the behavioral rules. Setup files for other AI tools (Gemini CLI, Gemini Code Assist, Cursor, Copilot, and so on) are not included, because the maintainer cannot maintain them.
+
+Other AI tools aren't blocked. Volume-mount secret hiding works at the filesystem level, so it applies to whatever tool runs inside the container. However, the hook that injects session-start notices into the conversation is configured only for Claude Code. For any other client, SandboxMCP puts those notices (git status, language, the undeclared-secret warning, and so on) directly into its server instructions; how that tool shows the instructions to the AI, and whether it truncates them, is up to the tool and not tested here.
+
+To use another MCP-capable tool:
+- Install it in the container (a CLI via `.sandbox/Dockerfile`, a VS Code extension via `.devcontainer/devcontainer.json`)
+- Register HostMCP and SandboxMCP with it yourself (see [Step 3](#step-3-register-hostmcp-as-an-mcp-server-automatic) and [SandboxMCP Auto-Registration](docs/architecture.md#auto-registration) for the server URL and command). SandboxMCP uses its working directory as the workspace, so if the tool starts it from somewhere other than the workspace root, register it as `sandbox-mcp --workspace /workspace`.
+- Adapt `CLAUDE.md` into that tool's rules file
 
 
 
@@ -544,7 +543,7 @@ A: Yes! This can be combined with HashiCorp Vault, AWS Secrets Manager, or other
 | [Conversation History Search Tool](docs/search-history.md) | Detailed usage of search-history |
 | [Host Tools List](.sandbox/host-tools/README.md) | Detailed usage of bundled host tools |
 
-> **Note:** `docs/ai-guide.md` is a reference guide for AI assistants (referenced from CLAUDE.md and GEMINI.md). Users don't need to read it.
+> **Note:** `docs/ai-guide.md` is a reference guide for AI assistants (referenced from CLAUDE.md). Users don't need to read it.
 
 ## License
 

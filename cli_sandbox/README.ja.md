@@ -11,7 +11,6 @@
 | ファイル | 役割 |
 |---------|------|
 | `claude.sh` | Claude Code をコンテナ内で起動 |
-| `gemini.sh` | Gemini CLI をコンテナ内で起動 |
 | `ai_sandbox.sh` | AI なしの対話シェルを起動（デバッグ・調査用） |
 | `_common.sh` | 上記スクリプト共通の起動処理・バリデーション |
 | `docker-compose.yml` | コンテナ定義（秘匿設定・リソース制限含む） |
@@ -24,7 +23,7 @@
 
 ## 起動フロー
 
-各スクリプト（`claude.sh`、`gemini.sh`、`ai_sandbox.sh`）は `_common.sh` を `source` して共通の処理を実行します。
+各スクリプト（`claude.sh`、`ai_sandbox.sh`）は `_common.sh` を `source` して共通の処理を実行します。
 
 ```
 スクリプト起動
@@ -42,7 +41,7 @@
   │    ├─ validate-secrets.py         … 秘匿設定が機能しているか検証
   │    └─ check-secret-sync.py        … .claude/settings.json との同期チェック
   │
-  ├─ [検証成功] → AI ツール起動（claude / gemini / bash）
+  ├─ [検証成功] → AI ツール起動（claude / bash）
   └─ [検証失敗] → confirm_continue_after_failure()
        ├─ [y] シェルのみ起動（AI は起動しない）
        └─ [N] 終了
@@ -60,7 +59,7 @@ COLORTERM=truecolor       # カラー出力
 SANDBOX_MEMORY_LIMIT=4gb  # コンテナのメモリ上限
 ```
 
-注意： `COMPOSE_PROJECT_NAME` は各起動スクリプト内でデフォルト値が設定されています（`claude.sh` → `cli-claude`、`gemini.sh` → `cli-gemini` 等）。`.env` で上書きしない限り、各スクリプトのデフォルト値にはさらにワークスペースディレクトリ名が自動的にサフィックスとして付加されるため、同じ `cli_sandbox/` テンプレートを使う別のワークスペース同士が同じ名前付きボリュームで衝突することはありません。`.env` で設定すると、このデフォルト値と自動サフィックスの両方が上書きされ、全スクリプトで同じプロジェクト名が使われます
+注意： `COMPOSE_PROJECT_NAME` は各起動スクリプト内でデフォルト値が設定されています（`claude.sh` → `cli-claude`、`ai_sandbox.sh` → `cli-ai-sandbox`）。`.env` で上書きしない限り、各スクリプトのデフォルト値にはさらにワークスペースディレクトリ名が自動的にサフィックスとして付加されるため、同じ `cli_sandbox/` テンプレートを使う別のワークスペース同士が同じ名前付きボリュームで衝突することはありません。`.env` で設定すると、このデフォルト値と自動サフィックスの両方が上書きされ、全スクリプトで同じプロジェクト名が使われます
 
 ### SANDBOX_ENV
 
@@ -69,7 +68,6 @@ SANDBOX_MEMORY_LIMIT=4gb  # コンテナのメモリ上限
 | スクリプト | SANDBOX_ENV の値 |
 |-----------|-----------------|
 | `claude.sh` | `cli_claude` |
-| `gemini.sh` | `cli_gemini` |
 | `ai_sandbox.sh` | `cli_ai_sandbox` |
 
 ## docker-compose.yml の構成

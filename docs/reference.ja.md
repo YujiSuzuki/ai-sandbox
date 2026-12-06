@@ -28,12 +28,10 @@ Dev Container の設定が壊れた場合：
 1. Dev Container が壊れても
 2. ホストから AI を起動できる
    - `./cli_sandbox/claude.sh` (Claude Code)
-   - `./cli_sandbox/gemini.sh` (Gemini CLI)
 3. AI に Dev Container の設定を直してもらえる
 
 ```bash
-./cli_sandbox/claude.sh   # または
-./cli_sandbox/gemini.sh
+./cli_sandbox/claude.sh
 # 壊れたDevContainer設定をAIに修正してもらう
 ```
 
@@ -185,7 +183,6 @@ COMPOSE_PROJECT_NAME=client-b docker-compose up -d
 volumes:
   # 名前付きボリュームの代わりにバインドマウント
   - ~/.ai-sandbox/home:/home/node
-  - ~/.ai-sandbox/gcloud:/home/node/.config/gcloud
 ```
 
 **メリット:**
@@ -263,23 +260,23 @@ AI Sandbox 内でセットアップスクリプトを使うと、HostMCP の登�
 # 人向けのステータス表示
 .sandbox/scripts/setup-hostmcp.py --status
 
-# 検出した AI ツールに HostMCP を登録 + 接続確認
+# Claude Code に HostMCP を登録 + 接続確認
 .sandbox/scripts/setup-hostmcp.py
 
 # カスタム URL を指定（デフォルトは .sandbox/config/hostmcp.yaml の server.port から自動検出）
 .sandbox/scripts/setup-hostmcp.py --url http://host.docker.internal:9090/sse
 
-# 全 AI ツールから HostMCP の登録を解除
+# Claude Code から HostMCP の登録を解除
 .sandbox/scripts/setup-hostmcp.py --unregister
 ```
 
-スクリプトは利用可能な AI ツール（Claude Code, Gemini CLI）を自動検出し、HostMCP を SSE MCP サーバーとして登録します。登録後は、スクリプトが表示する「次のステップ」に従ってください（例：Claude Code で `/mcp` → Reconnect）。
+スクリプトは HostMCP を SSE MCP サーバーとして Claude Code に登録します（`claude` CLI を使い、CLI がなければ `.mcp.json` を直接編集します）。登録後は、スクリプトが表示する「次のステップ」に従ってください（例：Claude Code で `/mcp` → Reconnect）。
 
 ### フォールバック：AI Sandbox内でhostmcp clientを使用
 
-MCPプロトコルが動作しない場合（Claude CodeやGeminiが接続できない）、フォールバックとしてAI Sandbox内で `hostmcp client` コマンドを直接使用できます。
+MCPプロトコルが動作しない場合（Claude Codeが接続できない）、フォールバックとしてAI Sandbox内で `hostmcp client` コマンドを直接使用できます。
 
-> **注意:** `/mcp` で「✔ connected」と表示されていても、MCPツールが「Client not initialized」エラーで失敗することがあります。これはVS Code拡張機能（Claude Code, Gemini Code Assist等）のセッション管理のタイミング問題が原因である可能性があります。この場合：
+> **注意:** `/mcp` で「✔ connected」と表示されていても、MCPツールが「Client not initialized」エラーで失敗することがあります。これはVS Code拡張機能（Claude Code）のセッション管理のタイミング問題が原因である可能性があります。この場合：
 > 1. まず `/mcp` → 「Reconnect」を試す（簡単な解決策）
 > 2. それでも解決しない場合、AIは `hostmcp client` コマンドをフォールバックとして使用
 > 3. 最終手段として、VS Codeを完全に再起動して接続を再確立

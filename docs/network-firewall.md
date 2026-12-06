@@ -83,7 +83,7 @@ If you experience connection problems, verify that the firewall rules allow acce
 
 ### Using AI tools other than Claude Code
 
-The official script's allowlist is designed for Claude Code. If you use Gemini CLI or other AI tools, you will need to add the domains those tools require.
+The official script's allowlist is designed for Claude Code. If you use other AI tools, you will need to add the domains those tools require.
 
 ### CLI Sandbox usage
 

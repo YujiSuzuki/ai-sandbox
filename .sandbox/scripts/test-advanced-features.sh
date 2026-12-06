@@ -715,7 +715,7 @@ test_cli_sandbox_env_support() {
 }
 
 test_cli_sandbox_multi_project() {
-    info "cli_sandbox has multiple AI tool scripts"
+    info "cli_sandbox has its launcher scripts"
 
     if [ ! -d "$CLI_SANDBOX_DIR" ]; then
         skip "cli_sandbox directory not found"
@@ -723,23 +723,20 @@ test_cli_sandbox_multi_project() {
     fi
 
     local has_claude=false
-    local has_gemini=false
     local has_ai_sandbox=false
 
     [ -f "$CLI_SANDBOX_DIR/claude.sh" ] && has_claude=true
-    [ -f "$CLI_SANDBOX_DIR/gemini.sh" ] && has_gemini=true
     [ -f "$CLI_SANDBOX_DIR/ai_sandbox.sh" ] && has_ai_sandbox=true
 
-    if $has_claude && $has_gemini && $has_ai_sandbox; then
-        pass "Found all AI tool scripts (claude.sh, gemini.sh, ai_sandbox.sh)"
-    elif $has_claude || $has_gemini || $has_ai_sandbox; then
+    if $has_claude && $has_ai_sandbox; then
+        pass "Found all launcher scripts (claude.sh, ai_sandbox.sh)"
+    elif $has_claude || $has_ai_sandbox; then
         local found=""
         $has_claude && found="${found}claude.sh "
-        $has_gemini && found="${found}gemini.sh "
         $has_ai_sandbox && found="${found}ai_sandbox.sh "
-        pass "Found AI tool scripts: $found"
+        pass "Found launcher scripts: $found"
     else
-        fail "No AI tool scripts found in cli_sandbox/"
+        fail "No launcher scripts found in cli_sandbox/"
     fi
 }
 
@@ -1289,8 +1286,8 @@ test_volume_different_project_names() {
         return
     fi
 
-    # Simulate two projects with different names (like cli-claude and cli-gemini)
-    # 異なる名前の2つのプロジェクトをシミュレート（cli-claude と cli-gemini のように）
+    # Simulate two projects with different names (like cli-claude and cli-ai-sandbox)
+    # 異なる名前の2つのプロジェクトをシミュレート（cli-claude と cli-ai-sandbox のように）
     local project_a="${TEST_VOLUME_PREFIX}-projecta-$$"
     local project_b="${TEST_VOLUME_PREFIX}-projectb-$$"
     local vol_a="${project_a}_cli-sandbox-home"

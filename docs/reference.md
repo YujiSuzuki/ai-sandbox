@@ -28,12 +28,10 @@ With `cli_sandbox/`:
 1. Even if Dev Container is broken
 2. You can start AI from the host
    - `./cli_sandbox/claude.sh` (Claude Code)
-   - `./cli_sandbox/gemini.sh` (Gemini CLI)
 3. Have AI fix the Dev Container configuration
 
 ```bash
-./cli_sandbox/claude.sh   # or
-./cli_sandbox/gemini.sh
+./cli_sandbox/claude.sh
 # Have AI fix the broken DevContainer configuration
 ```
 
@@ -185,7 +183,6 @@ To automatically share the home directory across all instances, change `docker-c
 volumes:
   # Bind mounts instead of named volumes
   - ~/.ai-sandbox/home:/home/node
-  - ~/.ai-sandbox/gcloud:/home/node/.config/gcloud
 ```
 
 **Pros:**
@@ -263,24 +260,24 @@ You can use the setup script inside AI Sandbox to check registration status and 
 # Show human-readable status
 .sandbox/scripts/setup-hostmcp.py --status
 
-# Register HostMCP with detected AI tools + verify connectivity
+# Register HostMCP with Claude Code + verify connectivity
 .sandbox/scripts/setup-hostmcp.py
 
 # Use a custom URL (auto-detected from .sandbox/config/hostmcp.yaml's
 # server.port when possible; pass --url to override that detection)
 .sandbox/scripts/setup-hostmcp.py --url http://host.docker.internal:9090/sse
 
-# Remove HostMCP registration from all AI tools
+# Remove HostMCP registration from Claude Code
 .sandbox/scripts/setup-hostmcp.py --unregister
 ```
 
-The script automatically detects available AI tools (Claude Code, Gemini CLI) and registers HostMCP as an SSE MCP server. After registration, follow the "Next Steps" shown by the script (e.g., `/mcp` → Reconnect in Claude Code).
+The script registers HostMCP with Claude Code as an SSE MCP server (via the `claude` CLI, or by editing `.mcp.json` when the CLI isn't available). After registration, follow the "Next Steps" shown by the script (e.g., `/mcp` → Reconnect in Claude Code).
 
 ### Fallback: Using hostmcp client in AI Sandbox
 
-If the MCP protocol isn't working (Claude Code or Gemini can't connect), you can use `hostmcp client` commands directly in the AI Sandbox as a fallback.
+If the MCP protocol isn't working (Claude Code can't connect), you can use `hostmcp client` commands directly in the AI Sandbox as a fallback.
 
-> **Note:** Even when `/mcp` shows "✔ connected", MCP tools may fail with "Client not initialized" error. This may be caused by session management timing issues in VS Code extensions (Claude Code, Gemini Code Assist, etc.). In this case:
+> **Note:** Even when `/mcp` shows "✔ connected", MCP tools may fail with "Client not initialized" error. This may be caused by session management timing issues in the VS Code extension (Claude Code). In this case:
 > 1. First try `/mcp` → "Reconnect" (quickest solution)
 > 2. If that doesn't work, AI uses `hostmcp client` commands as fallback
 > 3. As a last resort, fully restart VS Code to re-establish the connection
