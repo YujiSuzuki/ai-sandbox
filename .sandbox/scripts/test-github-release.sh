@@ -173,6 +173,133 @@ else
     echo "  Output: $OUTPUT"
 fi
 
+# ─── Test 9: uncommitted changes to tracked files block publishing / Test 9: 追跡中ファイルの未コミット変更があれば中止 ───
+echo "Test 9: uncommitted changes to tracked files block publishing and are listed"
+for kind in modified staged renamed copied; do
+    REPO=$(make_temp_repo)
+    "$SCRIPT" v0.1.0 --repo "$REPO" > /dev/null 2>&1 || true
+    if [[ "$kind" == modified ]]; then
+        changed="hello.txt"
+        echo "changed" >> "$REPO/$changed"
+    elif [[ "$kind" == staged ]]; then
+        changed="staged-new.txt"
+        echo "new" > "$REPO/$changed"
+        git -C "$REPO" add "$changed"
+    elif [[ "$kind" == renamed ]]; then
+        changed="hello.txt -> renamed.txt"
+        git -C "$REPO" mv hello.txt renamed.txt
+    else
+        # git status reports a copy only with this setting, and only when the
+        # original is also changed.
+        # git status がコピーを出すのは、この設定があり、元のファイルも変更されているときだけ。
+        changed="hello.txt -> copied.txt"
+        git -C "$REPO" config status.renames copies
+        cp "$REPO/hello.txt" "$REPO/copied.txt"
+        echo "changed" >> "$REPO/hello.txt"
+        git -C "$REPO" add hello.txt copied.txt
+    fi
+    set +e
+    OUTPUT=$(echo "y" | "$SCRIPT" v0.1.0 --repo "$REPO" --notes-file "$REPO/ReleaseNotes-draft.md" 2>&1)
+    EXIT_CODE=$?
+    set -e
+    if [[ "$EXIT_CODE" -ne 0 ]] && [[ -z "$(git -C "$REPO" tag)" ]] && echo "$OUTPUT" | grep -qF "$changed"; then
+        pass "$kind file blocks publishing and is named in the error"
+    else
+        fail "$kind file was not handled as expected (exit=$EXIT_CODE)"
+        echo "  Output: $OUTPUT"
+    fi
+done
+
+# ─── Test 10: untracked files are listed but don't block publishing / Test 10: 未追跡ファイルは一覧表示し、中止はしない ───
+echo "Test 10: untracked files are listed before the prompt but don't block publishing"
+REPO=$(make_temp_repo)
+"$SCRIPT" v0.1.0 --repo "$REPO" > /dev/null 2>&1 || true
+echo "wip" > "$REPO/作業中.txt"
+OUTPUT=$(echo "y" | "$SCRIPT" v0.1.0 --repo "$REPO" --notes-file "$REPO/ReleaseNotes-draft.md" 2>&1 || true)
+if git -C "$(git -C "$REPO" remote get-url origin)" tag | grep -qx "v0.1.0"; then
+    pass "tag pushed although an untracked file exists"
+else
+    fail "untracked file blocked publishing"
+    echo "  Output: $OUTPUT"
+fi
+NOTES_LINE=$(echo "$OUTPUT" | grep -n "What's Changed" | head -1 | cut -d: -f1 || true)
+FILE_LINE=$(echo "$OUTPUT" | grep -nE "^ +作業中\.txt$" | head -1 | cut -d: -f1 || true)
+if [[ -n "$NOTES_LINE" && -n "$FILE_LINE" && "$FILE_LINE" -gt "$NOTES_LINE" ]]; then
+    pass "untracked file listed by its readable name, after the notes"
+else
+    fail "untracked file not listed as expected"
+    echo "  Output: $OUTPUT"
+fi
+if echo "$OUTPUT" | grep -qE "^ +ReleaseNotes-draft\.md$"; then
+    fail "the notes file itself was listed as left out of the release"
+else
+    pass "the notes file itself is not listed"
+fi
+
+# ─── Test 11: declining after the untracked-file list creates no tag / Test 11: 一覧を見て断ればタグを作らない ───
+echo "Test 11: declining the prompt with untracked files present creates no tag"
+REPO=$(make_temp_repo)
+"$SCRIPT" v0.1.0 --repo "$REPO" > /dev/null 2>&1 || true
+echo "wip" > "$REPO/wip.txt"
+# Must be listed even when the user's git config hides untracked files.
+# ユーザーの git 設定で未追跡ファイルが非表示でも、一覧に出なければならない。
+git -C "$REPO" config status.showUntrackedFiles no
+OUTPUT=$(echo "n" | "$SCRIPT" v0.1.0 --repo "$REPO" --notes-file "$REPO/ReleaseNotes-draft.md" 2>&1 || true)
+if echo "$OUTPUT" | grep -qE "^ +wip\.txt$" && [[ -z "$(git -C "$REPO" tag)" ]]; then
+    pass "file listed and no tag created"
+else
+    fail "declining did not behave as expected"
+    echo "  Output: $OUTPUT"
+fi
+
+# ─── Test 12: names with spaces, and a notes file in an untracked folder / Test 12: 空白を含む名前と、未追跡フォルダ内のノート ───
+echo "Test 12: untracked names with spaces are listed unquoted, and a notes file in an untracked folder is not listed"
+REPO=$(make_temp_repo)
+"$SCRIPT" v0.1.0 --repo "$REPO" > /dev/null 2>&1 || true
+mkdir "$REPO/drafts"
+mv "$REPO/ReleaseNotes-draft.md" "$REPO/drafts/Release Notes.md"
+echo "wip" > "$REPO/my notes.txt"
+OUTPUT=$(echo "n" | "$SCRIPT" v0.1.0 --repo "$REPO" --notes-file "$REPO/drafts/Release Notes.md" 2>&1 || true)
+if echo "$OUTPUT" | grep -qE "^ +my notes\.txt$"; then
+    pass "name with a space listed as is"
+else
+    fail "name with a space not listed as is"
+    echo "  Output: $OUTPUT"
+fi
+if echo "$OUTPUT" | grep -qE "^ +\"?drafts/"; then
+    fail "the notes file or its folder was listed as left out of the release"
+    echo "  Output: $OUTPUT"
+else
+    pass "the notes file in an untracked folder is not listed"
+fi
+
+# ─── Test 13: a long untracked list is cut short / Test 13: 長い未追跡ファイルの一覧は途中で省略する ───
+echo "Test 13: only the first 20 untracked files are listed, followed by the count of the rest"
+REPO=$(make_temp_repo)
+"$SCRIPT" v0.1.0 --repo "$REPO" > /dev/null 2>&1 || true
+mkdir "$REPO/build"
+for i in $(seq 1 25); do echo "x" > "$REPO/build/f$i.txt"; done
+for lang in C ja_JP.UTF-8; do
+    if [[ "$lang" == C ]]; then more="^ +\.\.\. and 5 more$"; else more="^ +\.\.\.ほか 5 件$"; fi
+    OUTPUT=$(echo "n" | LANG="$lang" LC_ALL="$lang" "$SCRIPT" v0.1.0 --repo "$REPO" --notes-file "$REPO/ReleaseNotes-draft.md" 2>&1 || true)
+    LISTED=$(echo "$OUTPUT" | grep -cE "^ +build/f[0-9]+\.txt$" || true)
+    if [[ "$LISTED" -eq 20 ]] && echo "$OUTPUT" | grep -qE "$more"; then
+        pass "LANG=$lang: 20 files listed and the remaining 5 counted"
+    else
+        fail "LANG=$lang: long untracked list not cut short as expected (listed=$LISTED)"
+        echo "  Output: $OUTPUT"
+    fi
+done
+rm "$REPO"/build/f2[1-5].txt
+OUTPUT=$(echo "n" | LANG=C LC_ALL=C "$SCRIPT" v0.1.0 --repo "$REPO" --notes-file "$REPO/ReleaseNotes-draft.md" 2>&1 || true)
+LISTED=$(echo "$OUTPUT" | grep -cE "^ +build/f[0-9]+\.txt$" || true)
+if [[ "$LISTED" -eq 20 ]] && ! echo "$OUTPUT" | grep -qE "and [0-9]+ more"; then
+    pass "exactly 20 files: all listed, no count line"
+else
+    fail "exactly 20 files not listed as expected (listed=$LISTED)"
+    echo "  Output: $OUTPUT"
+fi
+
 # ─── Summary / まとめ ───────────────────────────────────────────────────────────────
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

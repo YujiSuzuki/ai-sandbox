@@ -31,6 +31,8 @@
 #   5. Run github-release.py <version> --notes-file ReleaseNotes-draft.md to publish
 #      NOTE: Relative paths are resolved from your current working directory, not the repo.
 #            Both relative and absolute paths work correctly.
+#      NOTE: Uncommitted changes to tracked files stop the release. Untracked files don't:
+#            they are listed before the confirmation prompt (the first 20, then a count).
 #
 # Examples:
 #   .sandbox/scripts/github-release.py v0.4.0                              # Generate draft
@@ -69,6 +71,8 @@
 #   5. github-release.py <version> --notes-file ReleaseNotes-draft.md でリリース実行
 #      注意: 相対パスはカレントディレクトリ基準で解決される（リポジトリ内ではない）。
 #            相対パス・絶対パスどちらでも正しく動作する。
+#      注意: 追跡中のファイルに未コミットの変更があると、リリースは中止される。
+#            未追跡ファイルだけなら中止せず、確認プロンプトの前に一覧を表示する（先頭の20件と、残りの件数）。
 
 import json
 import os
@@ -88,6 +92,10 @@ CYAN = "\033[0;36m"
 BOLD = "\033[1m"
 DIM = "\033[2m"
 NC = "\033[0m"
+
+# Untracked files listed before the confirmation prompt; the rest are counted.
+# 確認プロンプトの前に一覧表示する未追跡ファイルの数。残りは件数だけ出す。
+UNTRACKED_SHOWN = 20
 
 
 def info(text: str) -> None:
@@ -119,7 +127,9 @@ def get_messages(lang_ja: bool) -> dict:
             "RELEASE_TITLE": "🚀 リリース:",
             "VERSION_FORMAT": "バージョンは v付き semver 形式で指定してください（例: v0.4.0）。指定値:",
             "NOT_MAIN": "'main' ブランチで実行してください。現在のブランチ:",
-            "NOT_CLEAN": "ワーキングツリーがクリーンではありません。先にコミットまたは stash してください。",
+            "NOT_CLEAN": "コミットされていない変更があります。先にコミットまたは stash してください:",
+            "UNTRACKED": "次の未追跡ファイルは、このリリースに含まれません:",
+            "UNTRACKED_MORE": "...ほか %d 件",
             "NOTES_NOT_FOUND": "ノートファイルが見つかりません:",
             "NOTES_EMPTY": "ノートファイルが空です:",
             "TAG_EXISTS": "タグ %s はすでに存在します。",
@@ -159,7 +169,9 @@ def get_messages(lang_ja: bool) -> dict:
         "RELEASE_TITLE": "🚀 Release:",
         "VERSION_FORMAT": "Version must be semver with v prefix (e.g. v0.4.0). Got:",
         "NOT_MAIN": "Must be on 'main' branch. Currently on:",
-        "NOT_CLEAN": "Working tree is not clean. Commit or stash changes first.",
+        "NOT_CLEAN": "There are uncommitted changes. Commit or stash them first:",
+        "UNTRACKED": "These untracked files will not be part of this release:",
+        "UNTRACKED_MORE": "... and %d more",
         "NOTES_NOT_FOUND": "Notes file not found:",
         "NOTES_EMPTY": "Notes file is empty:",
         "TAG_EXISTS": "Tag %s already exists.",
@@ -202,6 +214,39 @@ def get_messages(lang_ja: bool) -> dict:
 def git_output(args: list) -> str:
     result = subprocess.run(["git", *args], capture_output=True, text=True)
     return result.stdout
+
+
+def uncommitted_files(notes_file: str) -> tuple:
+    """Returns (changes to tracked files, untracked files), without notes_file
+    itself among the untracked ones.
+    (追跡中ファイルの変更, 未追跡ファイル) を返す。未追跡ファイルに notes_file 自身は含めない。"""
+    root = git_output(["rev-parse", "--show-toplevel"]).strip()
+    # -z prints names as they are (no quotes or escapes). --untracked-files=all
+    # lists each file instead of its folder, and overrides a user's git config
+    # that hides untracked files.
+    # -z を付けると、ファイル名を引用符やエスケープなしでそのまま出す。
+    # --untracked-files=all は、フォルダではなく中のファイルを1つずつ出し、
+    # 未追跡ファイルを隠すユーザーの git 設定にも左右されない。
+    entries = git_output(["status", "--porcelain", "-z", "--untracked-files=all"]).split("\0")
+    changed, untracked = [], []
+    i = 0
+    while i < len(entries):
+        entry = entries[i]
+        i += 1
+        if not entry:
+            continue
+        code, path = entry[:2], entry[3:]
+        if code == "??":
+            if os.path.realpath(os.path.join(root, path)) != os.path.realpath(notes_file):
+                untracked.append(path)
+            continue
+        # With -z, a rename or copy is followed by an extra entry: the original name.
+        # -z では、リネームとコピーの後ろに、元の名前が別の項目として続く。
+        if "R" in code or "C" in code:
+            path = f"{entries[i]} -> {path}"
+            i += 1
+        changed.append(f"{code} {path}")
+    return changed, untracked
 
 
 def get_github_repo() -> str:
@@ -448,10 +493,11 @@ def main() -> None:
     if branch != "main":
         die(f"{msgs['NOT_MAIN']} {branch}")
 
+    untracked = []
     if opts["notes_file"]:
-        status_result = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True)
-        if status_result.stdout.strip():
-            die(msgs["NOT_CLEAN"])
+        changed, untracked = uncommitted_files(opts["notes_file"])
+        if changed:
+            die("\n".join([msgs["NOT_CLEAN"], *(f"    {line}" for line in changed)]))
 
     if opts["notes_file"]:
         if not os.path.isfile(opts["notes_file"]):
@@ -535,6 +581,13 @@ def main() -> None:
     print("──────────────────────────────────────")
 
     print()
+    if untracked:
+        warn(msgs["UNTRACKED"])
+        for path in untracked[:UNTRACKED_SHOWN]:
+            print(f"    {path}")
+        if len(untracked) > UNTRACKED_SHOWN:
+            print(f"    {msgs['UNTRACKED_MORE'] % (len(untracked) - UNTRACKED_SHOWN)}")
+        print()
     confirm_msg = msgs["CONFIRM_TAG"] % opts["version"]
     try:
         confirm = input(f"{YELLOW}{confirm_msg} [y/N]: {NC}")
