@@ -129,7 +129,8 @@ These checks run automatically at startup:
 1. `validate-secrets.py` - Verifies secrets are actually hidden (auto-reads paths from docker-compose.yml)
 2. `compare-secret-config.py` - Warns if DevContainer and CLI configurations differ
 3. `check-secret-sync.py` - Warns if files blocked in AI settings are not hidden in docker-compose.yml
-   - Supports: `.claude/settings.json`, `.aiexclude`, `.geminiignore` (not shipped with the template; read if present)
+   - Supports: `.claude/settings.json` (`Read(...)` deny rules), `.aiexclude`, `.geminiignore` (not shipped with the template; read if present)
+   - Runs only when `.claude/settings.json` exists; without it, `.aiexclude` / `.geminiignore` aren't checked either
    - Note: `.gitignore` is intentionally **not supported** — it contains many non-secret patterns (`node_modules/`, `dist/`, `*.log`) that would create noise. List only secrets explicitly in AI-specific files.
 
 **Manual sync tool:** If `check-secret-sync.py` reports unconfigured files, run `.sandbox/scripts/sync-secrets.py` to interactively add them. Use option `4` (preview) to check settings without modifying files.

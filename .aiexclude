@@ -2,13 +2,13 @@
 # .aiexclude - 秘匿パターン（gitignore 形式）
 #
 # Uses Gemini Code Assist's exclusion-file format. HostMCP imports these
-# patterns as blocked paths (blocked_paths.auto_import.gemini_settings), and
-# check-secret-sync.py warns if a matching file is not hidden in
-# docker-compose.yml.
+# patterns as blocked paths (blocked_paths.auto_import.gemini_settings).
+# When .claude/settings.json exists, check-secret-sync.py also warns if a
+# matching file is not hidden in docker-compose.yml.
 # Gemini Code Assist の除外ファイルの形式を使っている。HostMCP はこのパターンを
-# ブロック対象として読み込み（blocked_paths.auto_import.gemini_settings）、
-# check-secret-sync.py は該当するファイルが docker-compose.yml で隠されて
-# いなければ警告する。
+# ブロック対象として読み込む（blocked_paths.auto_import.gemini_settings）。
+# .claude/settings.json があるときは、check-secret-sync.py も、該当する
+# ファイルが docker-compose.yml で隠されていなければ警告する。
 #
 # Syntax: gitignore-style patterns
 # 構文: gitignore形式のパターン

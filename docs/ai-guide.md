@@ -548,8 +548,8 @@ See [docs/reference.md](reference.md) → "Running Multiple DevContainers" for d
 
 `check-undeclared-secrets.py` (heuristic scan) only reports files that look like secrets but aren't hidden in `docker-compose.yml`; it never determines whether a finding is a real secret. To act on those findings, run `triage-undeclared-secrets.py`, which walks through them one at a time and lets the user judge each — hide it via `docker-compose.yml` if it's a real secret, or add it to `sync-ignore` if it's not — and never writes without that per-item confirmation.
 
-`check-secret-sync.py` reads patterns from:
-- `.claude/settings.json` — Claude Code
+`check-secret-sync.py` reads patterns from the files below. It runs only when `.claude/settings.json` exists; without it, the script exits without reading `.aiexclude` / `.geminiignore` either.
+- `.claude/settings.json` — Claude Code deny rules of the form `Read(...)`
 - `.aiexclude` — gitignore-syntax secret patterns (Gemini Code Assist's exclusion-file format; HostMCP also imports it as blocked paths)
 - `.geminiignore` — same format (Gemini CLI's file name); not shipped with the template; read if present
 

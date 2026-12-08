@@ -130,7 +130,8 @@ services:
 1. `validate-secrets.py` - 秘匿が実際に機能しているか検証（docker-compose.yml からパスを自動読み込み）
 2. `compare-secret-config.py` - DevContainer と CLI の設定に差異があれば警告
 3. `check-secret-sync.py` - AI設定でブロックされたファイルが docker-compose.yml で隠蔽されていなければ警告
-   - 対応: `.claude/settings.json`, `.aiexclude`, `.geminiignore`（テンプレートには含まれない。置いてあれば読む）
+   - 対応: `.claude/settings.json`（`Read(...)` の形の deny ルール）, `.aiexclude`, `.geminiignore`（テンプレートには含まれない。置いてあれば読む）
+   - `.claude/settings.json` がないときは動かず、`.aiexclude` / `.geminiignore` も確認しない
    - 注意: `.gitignore` は意図的に**非対応**です — 秘匿情報以外のパターン（`node_modules/`, `dist/`, `*.log`）が多く含まれノイズになります。AI専用ファイルに秘匿情報のみを明示的に記載してください。
 
 **手動同期ツール:** `check-secret-sync.py` で未設定ファイルが報告された場合、`.sandbox/scripts/sync-secrets.py` を実行して対話的に追加できます。オプション `4`（プレビュー）でファイルを変更せずに設定内容を確認できます。

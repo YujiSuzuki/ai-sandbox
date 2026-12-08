@@ -12,6 +12,9 @@
 #   - .geminiignore          (same format; Gemini CLI's file name.
 #                             Not shipped with the template; read if present)
 #
+# Runs only when .claude/settings.json exists: without it, the script exits
+# early and reads neither .aiexclude nor .geminiignore.
+#
 # .gitignore is intentionally NOT supported because it contains many non-secret patterns
 # (node_modules/, dist/, *.log, .DS_Store) that would create noise in the sync check.
 # AI exclusion files should explicitly list only secrets, keeping intent clear.
@@ -34,6 +37,9 @@
 #                             Gemini Code Assist のファイル形式)
 #   - .geminiignore          (同じ形式。Gemini CLI のファイル名。
 #                             テンプレートには含まれず、置いてあれば読む)
+#
+# .claude/settings.json があるときだけ動く。ない場合はすぐに終了し、
+# .aiexclude も .geminiignore も読まない。
 #
 # 注意: .gitignore は意図的にサポートしていません。
 #
@@ -89,17 +95,20 @@ else:
 
 CLAUDE_SETTINGS = WORKSPACE / ".claude" / "settings.json"
 
-# Directories to ignore when searching for files matching a deny pattern
-# (find_matching_files). Note find_gemini_ignore_files below uses a
-# DIFFERENT, narrower set (node_modules/.git only, no .sandbox) -- this
-# mismatch exists in the bash original and is preserved here rather than
-# "fixed", to keep behavior identical.
-# deny パターンに一致するファイルを検索する際に除外するディレクトリ
-# （find_matching_files）。下の find_gemini_ignore_files は異なる、より
-# 狭い集合（node_modules/.gitのみ、.sandboxなし）を使う -- この不一致は
-# bash版に元々あるもので、挙動を変えないためそのまま維持している。
+# Directory names pruned while walking subdirectories (os.walk) in
+# find_matching_files and its helpers. Literal paths and root-level globs
+# in a pattern are not filtered by this set.
+# find_matching_files とその補助関数が os.walk で下の階層をたどるときに
+# 除外するディレクトリ名。パターン中のリテラルのパスや、ルートの glob には
+# 効かない。
 _FIND_MATCHING_PRUNE_DIRS = {"node_modules", ".git", ".sandbox"}
-_GEMINI_FIND_PRUNE_DIRS = {"node_modules", ".git"}
+
+# Directory names pruned while walking (os.walk) to find .aiexclude /
+# .geminiignore (find_exclusion_files). Unlike the set above, .sandbox is
+# searched.
+# find_exclusion_files が os.walk で .aiexclude / .geminiignore を探すときに
+# 除外するディレクトリ名。上の集合と違い、.sandbox の中も探す。
+_EXCLUSION_FILE_PRUNE_DIRS = {"node_modules", ".git"}
 
 
 # ─── Language detection / 言語検出 ─────────────────────────────
@@ -173,12 +182,11 @@ def extract_claude_patterns(settings_file: Path) -> list:
 
 
 def extract_aiexclude_patterns(aiexclude_file: Path) -> list:
-    """Extract patterns from .aiexclude-style files (Gemini Code Assist /
-    Gemini CLI). gitignore-style patterns, filter out comments and empty
-    lines.
+    """Extract patterns from a gitignore-style exclusion file (.aiexclude /
+    .geminiignore), skipping comments and empty lines.
 
-    .aiexclude / .geminiignore ファイルからパターンを抽出。gitignore形式の
-    パターン、コメントと空行を除外。
+    gitignore 形式の除外ファイル（.aiexclude / .geminiignore）からパターンを
+    抽出する。コメントと空行は除く。
     """
     if not aiexclude_file.is_file():
         return []
@@ -192,14 +200,16 @@ def extract_aiexclude_patterns(aiexclude_file: Path) -> list:
     return sorted(set(patterns))
 
 
-def find_gemini_ignore_files(workspace: Path) -> list:
-    """Find all Gemini ignore files in workspace (.aiexclude, .geminiignore).
+def find_exclusion_files(workspace: Path) -> list:
+    """Find every .aiexclude / .geminiignore under the workspace, pruning
+    _EXCLUSION_FILE_PRUNE_DIRS.
 
-    ワークスペース内のすべての Gemini 除外ファイルを検索
+    ワークスペース内のすべての .aiexclude / .geminiignore を探す
+    （_EXCLUSION_FILE_PRUNE_DIRS は除外）。
     """
     results = []
     for root, dirs, files in os.walk(workspace):
-        dirs[:] = [d for d in dirs if d not in _GEMINI_FIND_PRUNE_DIRS]
+        dirs[:] = [d for d in dirs if d not in _EXCLUSION_FILE_PRUNE_DIRS]
         for f in files:
             if f in (".aiexclude", ".geminiignore"):
                 results.append(os.path.join(root, f))
@@ -209,11 +219,9 @@ def find_gemini_ignore_files(workspace: Path) -> list:
 # ─── Pattern-to-files matching / パターン→ファイルのマッチング ───
 
 def _walk_files(root: Path) -> list:
-    """All files under root (recursively), pruning the same dirs
-    find_matching_files' bash `find` calls would via its ignore options.
+    """All files under root (recursively), pruning _FIND_MATCHING_PRUNE_DIRS.
 
-    root配下の全ファイル（再帰的）。find_matching_files のbash `find`呼び出しが
-    ignoreオプション経由で除外していたのと同じディレクトリを除外する。
+    root 配下の全ファイル（再帰的）。_FIND_MATCHING_PRUNE_DIRS は除外する。
     """
     results = []
     for dirpath, dirs, files in os.walk(root):
@@ -392,13 +400,13 @@ def main() -> None:
 
     # Get patterns from every .aiexclude / .geminiignore in the workspace
     # ワークスペース内のすべての .aiexclude / .geminiignore からパターンを取得
-    gemini_patterns = []
-    for ignore_file in find_gemini_ignore_files(WORKSPACE):
-        gemini_patterns.extend(extract_aiexclude_patterns(Path(ignore_file)))
+    exclusion_patterns = []
+    for ignore_file in find_exclusion_files(WORKSPACE):
+        exclusion_patterns.extend(extract_aiexclude_patterns(Path(ignore_file)))
 
     # Combine all patterns
     # すべてのパターンを結合
-    patterns = sorted(set(claude_patterns) | set(gemini_patterns))
+    patterns = sorted(set(claude_patterns) | set(exclusion_patterns))
 
     if not patterns:
         print_default(msgs['NO_DENY'], verbosity)
