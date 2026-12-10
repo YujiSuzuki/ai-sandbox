@@ -18,6 +18,10 @@
 # AI Workflow:
 #   1. Run github-release.py <version> to generate draft (auto-categorizes commits)
 #   2. Run github-release.py --prev to check the previous release tone
+#      NOTE: Read the whole output. Do NOT cut it with `| head`, `| tail`, or similar.
+#            The previous notes can continue past the first screen (e.g. a second
+#            language section after the first one), and a cut-off view hides that.
+#            The same goes for the draft output of step 1.
 #   3. Refine the draft in ReleaseNotes-draft.md to match the project's tone
 #      NOTE: When --repo is used, ReleaseNotes-draft.md is written INSIDE the repo directory
 #            (e.g., --repo /path/to/repo  =>  /path/to/repo/ReleaseNotes-draft.md)
@@ -58,6 +62,10 @@
 # AI ワークフロー:
 #   1. github-release.py <version> を実行してドラフトを生成（コミットを自動分類）
 #   2. github-release.py --prev で直近リリースのトーンを確認する
+#      注意: 出力は最後まですべて読むこと。`| head` や `| tail` などで切らない。
+#            前回のノートは最初の画面より先に続くことがある（例: 最初の言語の節のあとに
+#            別の言語の節がある）。途中で切ると、それを見落とす。
+#            手順1のドラフトの出力も同様。
 #   3. ReleaseNotes-draft.md のドラフトをプロジェクトのトーンに合わせて推敲する
 #      注意: --repo を指定した場合、ReleaseNotes-draft.md はそのリポジトリ内に生成される
 #            （例: --repo /path/to/repo  =>  /path/to/repo/ReleaseNotes-draft.md）
@@ -139,6 +147,7 @@ def get_messages(lang_ja: bool) -> dict:
             "DRAFT_TITLE": "📋 リリースノート ドラフト",
             "WROTE": "を出力しました。",
             "CONSOLIDATE_HINT": "ヒント: 各項目はコミット単位。同じ機能・修正が今回のリリース内で複数コミットにまたがる場合は、正味の変更点として1つにまとめること（書くのは前回リリースからの差分。リリース内の変遷は書かない）。",
+            "READ_ALL": "ヒント: 出力は head や tail などで切らず、最後まですべて読むこと。前回のリリースノートは、別の言語の節などが後ろに続くことがある。",
             "NEXT_STEPS": "次のステップ:",
             "STEP1": "1. 前回のリリースノートのトーンを確認:",
             "STEP2": "2. ドラフトをトーンに合わせて推敲",
@@ -181,6 +190,7 @@ def get_messages(lang_ja: bool) -> dict:
         "DRAFT_TITLE": "📋 Release Notes Draft",
         "WROTE": "written.",
         "CONSOLIDATE_HINT": "Tip: entries are one-per-commit. If the same feature/fix was touched by multiple commits within this release, consolidate them into a single net-effect entry (describe the change since the previous release, not the in-between commit history).",
+        "READ_ALL": "Tip: read the whole output; do not cut it with head, tail, or similar. The previous release notes can continue with further sections, such as another language.",
         "NEXT_STEPS": "Next steps:",
         "STEP1": "1. Check the previous release tone:",
         "STEP2": "2. Refine the draft to match the tone",
@@ -383,6 +393,10 @@ def generate_notes(version: str, prev_tag: str, first_release: bool) -> str:
 
 def show_prev_release(msgs: dict) -> None:
     print()
+    # Printed before the body so that a view cut short still shows it.
+    # 本文より前に出す。出力を途中で切って見た場合でも目に入るようにするため。
+    warn(msgs["READ_ALL"])
+    print()
 
     if shutil.which("gh"):
         result = subprocess.run(
@@ -557,6 +571,7 @@ def main() -> None:
 
         print(f"  {BOLD}{msgs['NEXT_STEPS']}{NC}")
         print(f"    {msgs['STEP1']}")
+        print(f"      {YELLOW}{msgs['READ_ALL']}{NC}")
         print(f"      {CYAN}.sandbox/scripts/github-release.py --prev{repo_flag}{NC}")
         print(f"    {msgs['STEP2']}")
         print(f"    {msgs['STEP3']}")

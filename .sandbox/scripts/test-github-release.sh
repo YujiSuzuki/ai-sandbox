@@ -300,6 +300,20 @@ else
     echo "  Output: $OUTPUT"
 fi
 
+# ─── Test 14: draft output tells the reader not to cut the output / Test 14: ドラフトの出力に「出力を切らない」案内を出す ───
+echo "Test 14: draft output tells the reader to read the whole output without head/tail"
+REPO=$(make_temp_repo)
+for lang in C ja_JP.UTF-8; do
+    if [[ "$lang" == C ]]; then expect="read the whole output"; else expect="最後まですべて読む"; fi
+    OUTPUT=$(LANG="$lang" LC_ALL="$lang" "$SCRIPT" v0.1.0 --repo "$REPO" 2>&1 || true)
+    if echo "$OUTPUT" | grep -qi "$expect" && echo "$OUTPUT" | grep -q "head"; then
+        pass "LANG=$lang: draft output carries the read-everything notice"
+    else
+        fail "LANG=$lang: draft output lacks the read-everything notice"
+        echo "  Output: $OUTPUT"
+    fi
+done
+
 # ─── Summary / まとめ ───────────────────────────────────────────────────────────────
 echo ""
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
