@@ -41,7 +41,7 @@ git push -u origin main
 
 ### 方法2: GitHub テンプレートとして使う
 
-テンプレートの更新をあまり取り込まない場合や、新しい Git 履歴から始めたい場合に向いています。
+更新をあまり取り込まない場合や、新しい Git 履歴から始めたい場合に向いています。
 
 GitHub で **「Use this template」** → **「Create a new repository」** をクリックし、作成したリポジトリをクローンします。
 
@@ -68,7 +68,7 @@ Git を使わない場合は、GitHub から ZIP をダウンロード（**「Co
 
 AI Sandbox 環境で AI アシスタントにカスタマイズを任せることができます。AI Sandbox を開いて、プロジェクトの情報を伝えてください：
 
-> 「このテンプレートを自分のプロジェクトに合わせてカスタマイズして。構成は：
+> 「AI Sandbox を自分のプロジェクトに合わせてカスタマイズして。構成は：
 > - `my-api/`（Node.js API、`.env` と `secrets/` ディレクトリあり）
 > - `my-web/`（React フロントエンド、秘匿ファイルなし）
 >
@@ -130,7 +130,7 @@ services:
 1. `validate-secrets.py` - 秘匿が実際に機能しているか検証（docker-compose.yml からパスを自動読み込み）
 2. `compare-secret-config.py` - DevContainer と CLI の設定に差異があれば警告
 3. `check-secret-sync.py` - AI設定でブロックされたファイルが docker-compose.yml で隠蔽されていなければ警告
-   - 対応: `.claude/settings.json`（`Read(...)` の形の deny ルール）, `.aiexclude`, `.geminiignore`（テンプレートには含まれない。置いてあれば読む）
+   - 対応: `.claude/settings.json`（`Read(...)` の形の deny ルール）, `.aiexclude`, `.geminiignore`（AI Sandbox には含まれない。置いてあれば読む）
    - `.claude/settings.json` がないときは動かず、`.aiexclude` / `.geminiignore` も確認しない
    - 注意: `.gitignore` は意図的に**非対応**です — 秘匿情報以外のパターン（`node_modules/`, `dist/`, `*.log`）が多く含まれノイズになります。AI専用ファイルに秘匿情報のみを明示的に記載してください。
 
@@ -228,7 +228,7 @@ AI アシスタントがプロジェクトの構成や秘匿ポリシーを正�
 
 **CLAUDE.md の編集方針:**
 
-ルートの `CLAUDE.md` には、秘匿ファイルの扱いや HostMCP の使い方など、どのプロジェクトでも使う共通ルールが書かれています。全体を書き換えると、テンプレートの更新時にコンフリクトしやすくなります。自分用の内容は、次のように分けて書いてください。
+ルートの `CLAUDE.md` には、秘匿ファイルの扱いや HostMCP の使い方など、どのプロジェクトでも使う共通ルールが書かれています。全体を書き換えると、AI Sandbox の更新を取り込むときにコンフリクトしやすくなります。自分用の内容は、次のように分けて書いてください。
 
 | 書きたい内容 | 書く場所 |
 |---|---|

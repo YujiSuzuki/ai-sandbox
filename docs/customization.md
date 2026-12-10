@@ -41,7 +41,7 @@ The original repository stays available as `upstream`, so you can keep taking in
 
 ### Option 2: Use as a GitHub Template
 
-Suited to cases where you rarely take in template updates, or want to start from a fresh Git history.
+Suited to cases where you rarely take in updates, or want to start from a fresh Git history.
 
 On GitHub, click **"Use this template"** → **"Create a new repository"**, then clone the repository you created:
 
@@ -68,7 +68,7 @@ Whichever method you used, follow these steps to customize the environment.
 
 Since this is an AI Sandbox, you can ask your AI assistant to handle most of the customization. Open the AI Sandbox and describe your project:
 
-> "Customize this template for my project. My projects are:
+> "Customize AI Sandbox for my project. My projects are:
 > - `my-api/` (Node.js API with `.env` and `secrets/` directory)
 > - `my-web/` (React frontend, no secrets)
 >
@@ -129,7 +129,7 @@ These checks run automatically at startup:
 1. `validate-secrets.py` - Verifies secrets are actually hidden (auto-reads paths from docker-compose.yml)
 2. `compare-secret-config.py` - Warns if DevContainer and CLI configurations differ
 3. `check-secret-sync.py` - Warns if files blocked in AI settings are not hidden in docker-compose.yml
-   - Supports: `.claude/settings.json` (`Read(...)` deny rules), `.aiexclude`, `.geminiignore` (not shipped with the template; read if present)
+   - Supports: `.claude/settings.json` (`Read(...)` deny rules), `.aiexclude`, `.geminiignore` (not shipped with AI Sandbox; read if present)
    - Runs only when `.claude/settings.json` exists; without it, `.aiexclude` / `.geminiignore` aren't checked either
    - Note: `.gitignore` is intentionally **not supported** — it contains many non-secret patterns (`node_modules/`, `dist/`, `*.log`) that would create noise. List only secrets explicitly in AI-specific files.
 
@@ -227,7 +227,7 @@ If subprojects already have `.claude/settings.json`, they are auto-merged at AI 
 
 **CLAUDE.md editing guidelines:**
 
-The root `CLAUDE.md` holds rules that apply to any project, such as how to handle hidden secrets and how to use HostMCP. Rewriting it makes conflicts more likely when you update the template, so put your own content in these places instead:
+The root `CLAUDE.md` holds rules that apply to any project, such as how to handle hidden secrets and how to use HostMCP. Rewriting it makes conflicts more likely when you take in AI Sandbox updates, so put your own content in these places instead:
 
 | What you want to write | Where to put it |
 |---|---|

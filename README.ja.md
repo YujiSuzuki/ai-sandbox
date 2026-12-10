@@ -22,7 +22,7 @@ AIコーディングエージェントは、プロジェクトディレクトリ
 
 ![AI Sandboxのデモ: シークレットは見えないまま、AIは開発を続けられる](https://raw.githubusercontent.com/YujiSuzuki/ai-sandbox-assets/main/demo.gif)
 
-このテンプレートは、Dockerベースで、機密情報をAIから物理的に隠しながらフル活用できる開発環境を作ります：
+AI Sandbox は、Dockerベースで、機密情報をAIから物理的に隠しながらフル活用できる開発環境を作ります：
 
 - **シークレットが物理的に存在しない** — `.env` や秘密鍵はAIのファイルシステムに存在しない。ルールでブロックするのではなく、そもそもない
 - **設定ミスを自動検出** — 起動時にdenyルールとボリュームマウントの整合性をチェックし、隠し忘れがあればAIがアクセスする前に警告
@@ -39,7 +39,7 @@ AIコーディングエージェントは、プロジェクトディレクトリ
 本プロジェクトはローカル開発環境での使用を想定しており、本番環境での使用は想定されていません。制約事項については「[制約事項](#制約事項)」と「[よくある質問](#よくある質問)」を参照してください。
 
 > [!NOTE]
-> **HostMCP** は、**ホスト OS** 上で動作するオプションの補助ツールです。サンドボックス内の AI に対して、Docker コンテナへのアクセス・ホストツールの実行・ホスト OS コマンドの実行など、ホスト環境への制御されたアクセスを提供します。「MCP」（Model Context Protocol）は、AI ツールが HostMCP のような外部サーバーと通信するためのオープンなプロトコルです。HostMCP は[別リポジトリ](https://github.com/YujiSuzuki/hostmcp)として管理されており、独立してインストールします。これらの機能が不要な場合、このテンプレートは HostMCP なしでも動作します。
+> **HostMCP** は、**ホスト OS** 上で動作するオプションの補助ツールです。サンドボックス内の AI に対して、Docker コンテナへのアクセス・ホストツールの実行・ホスト OS コマンドの実行など、ホスト環境への制御されたアクセスを提供します。「MCP」（Model Context Protocol）は、AI ツールが HostMCP のような外部サーバーと通信するためのオープンなプロトコルです。HostMCP は[別リポジトリ](https://github.com/YujiSuzuki/hostmcp)として管理されており、独立してインストールします。これらの機能が不要な場合、AI Sandbox は HostMCP なしでも動作します。
 >
 > | 利用パターン | 構成 | HostMCPの効果 |
 > |---|---|---|
@@ -77,8 +77,8 @@ AIコーディングエージェントは、プロジェクトディレクトリ
 - [ai-sandbox-demo ハンズオン](https://github.com/YujiSuzuki/ai-sandbox-demo/blob/main/hands-on.ja.md) — デモアプリを使ってセキュリティ機能を実際に体験する演習
 
 ### 🔧 セットアップ・運用
-- [自分のプロジェクトへの適用](docs/customization.ja.md) — テンプレートのカスタマイズ手順
-- [テンプレートの更新](docs/updating.ja.md) — 新しいリリースからの更新方法
+- [自分のプロジェクトへの適用](docs/customization.ja.md) — AI Sandbox を自分のプロジェクトに合わせる手順
+- [AI Sandbox の更新](docs/updating.ja.md) — 新しいリリースからの更新方法
 - [リファレンス](docs/reference.ja.md) — 環境設定、オプション、トラブルシューティング
 
 ### 🏗️ アーキテクチャ
@@ -288,13 +288,13 @@ git clone https://github.com/YujiSuzuki/ai-sandbox-demo
 
 ---
 
-## テンプレートの更新
+## AI Sandbox の更新
 
 起動時に新バージョンを自動チェックします。更新があると、バージョン情報とリリースノートへのリンクが表示されます。
 
 **一番簡単な方法:** AIアシスタントに頼む — `「最新バージョンに更新して」`。バージョン確認、競合検出、リビルドまで対応します。
 
-**手動で更新:** [テンプレートの更新ガイド](docs/updating.ja.md)にclone・テンプレートそれぞれの手順を記載しています。
+**手動で更新:** [更新ガイド](docs/updating.ja.md)に、clone・「Use this template」・ZIP それぞれの手順を記載しています。
 
 ---
 
@@ -497,7 +497,7 @@ workspace/
 
 # 対応AIツール
 
-本テンプレートは作者が **Claude Code** で開発しているため、動作確認も Claude Code で行っています。HostMCP と SandboxMCP は `startup.sh` が自動で登録し、AI への指示は `CLAUDE.md` に書いてあります。ほかの AI ツール（Gemini CLI、Gemini Code Assist、Cursor、Copilot など）の設定ファイルは、メンテナンスを続けられないため含まれていません。
+AI Sandbox は作者が **Claude Code** で開発しているため、動作確認も Claude Code で行っています。HostMCP と SandboxMCP は `startup.sh` が自動で登録し、AI への指示は `CLAUDE.md` に書いてあります。ほかの AI ツール（Gemini CLI、Gemini Code Assist、Cursor、Copilot など）の設定ファイルは、メンテナンスを続けられないため含まれていません。
 
 ほかの AI ツールが使えないわけではありません。ボリュームマウントによるシークレットの隠蔽はファイルシステムのレベルで働くので、コンテナ内でどのツールを動かしても同じように効きます。ただし、セッション開始時の通知を会話に入れる hook は、Claude Code にしか設定していません。ほかのツールには、SandboxMCP が通知（git の状態、応答言語、未申告シークレットの警告など）をサーバーの instructions に直接入れて渡します。それを AI にどう見せるか（切り詰めるかどうかも含めて）はツール次第で、ここでは確かめていません。
 
@@ -534,7 +534,7 @@ A: はい！HashiCorp VaultやAWS Secrets Manager等と組み合わせられま�
 | [はじめてのセットアップガイド](docs/getting-started.ja.md) | ゼロから動く状態まで一歩ずつ案内 |
 | [既存ソリューションとの関係](docs/comparison.ja.md) | Claude Code Sandbox、Docker AI Sandboxes、firejail等との比較 |
 | [ai-sandbox-demo ハンズオン](https://github.com/YujiSuzuki/ai-sandbox-demo/blob/main/hands-on.ja.md) | デモアプリを使ってセキュリティ機能を実際に体験する演習 |
-| [自分のプロジェクトへの適用](docs/customization.ja.md) | テンプレートのカスタマイズ手順 |
+| [自分のプロジェクトへの適用](docs/customization.ja.md) | AI Sandbox を自分のプロジェクトに合わせる手順 |
 | [リファレンス](docs/reference.ja.md) | 環境設定、オプション、トラブルシューティング |
 | [アーキテクチャ詳細](docs/architecture.ja.md) | セキュリティの仕組みと構成図 |
 | [ネットワーク制限](docs/network-firewall.ja.md) | ファイアウォールの導入方法 |
@@ -544,7 +544,7 @@ A: はい！HashiCorp VaultやAWS Secrets Manager等と組み合わせられま�
 | [プラグインガイド](docs/plugins.ja.md) | マルチリポ構成でのClaude Codeプラグイン活用 |
 | [デモアプリガイド](https://github.com/YujiSuzuki/ai-sandbox-demo) | SecureNoteデモの実行方法（別リポジトリ） |
 | [CLI Sandbox ガイド](cli_sandbox/README.ja.md) | ターミナルベースのサンドボックス |
-| [テンプレートの更新](docs/updating.ja.md) | 新しいリリースからの更新方法 |
+| [AI Sandbox の更新](docs/updating.ja.md) | 新しいリリースからの更新方法 |
 | [会話履歴検索ツール](docs/search-history.ja.md) | search-history の詳しい使い方 |
 | [ホストツール一覧](.sandbox/host-tools/README.ja.md) | 同梱ホストツールの詳しい使い方 |
 

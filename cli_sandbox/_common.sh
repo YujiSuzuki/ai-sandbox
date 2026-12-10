@@ -14,11 +14,11 @@
 #
 # NOTE: Below, COMPOSE_PROJECT_NAME is auto-suffixed with the workspace directory
 #       name (unless overridden via cli_sandbox/.env) so that different workspaces
-#       sharing this same cli_sandbox/ template don't collide on the same named
+#       using cli_sandbox/ don't collide on the same named
 #       volume. See the auto-isolation block below.
 # 注意: 下記で、COMPOSE_PROJECT_NAME にはワークスペースディレクトリ名が自動的に
 #       サフィックスとして付加されます（cli_sandbox/.env で上書きされている場合を除く）。
-#       これは、同じ cli_sandbox/ テンプレートを使う別のワークスペース同士が、
+#       これは、cli_sandbox/ を使う別のワークスペース同士が、
 #       同じ名前付きボリュームで衝突しないようにするためです。下記の自動分離ブロックを参照。
 #
 # NOTE: claude.sh / ai_sandbox.sh must set COMPOSE_PROJECT_NAME as
@@ -154,11 +154,11 @@ unset _default_compose_project_name _workspace_suffix _workspace_sanitized _work
 
 # Run startup scripts
 # 起動時スクリプトを実行
-# On startup: merge Claude settings, compare configs, validate secrets, check secret sync, and check for template updates
+# On startup: merge Claude settings, compare configs, validate secrets, check secret sync, and check for AI Sandbox updates
 # Run low-failure scripts first to ensure essential setup completes even if validation fails
 # Compare config consistency before validation so root cause (config mismatch) is reported first
 # Update check runs last as it's informational only
-# 起動時: Claude設定マージ、設定整合性チェック、シークレット検証、シークレット同期チェック、テンプレート更新チェック
+# 起動時: Claude設定マージ、設定整合性チェック、シークレット検証、シークレット同期チェック、AI Sandbox の更新チェック
 # 失敗しにくいスクリプトを先に実行し、検証が失敗しても必須のセットアップが完了するようにする
 # 検証より先に設定整合性を比較し、根本原因（設定の不一致）を先に報告する
 # 更新チェックは情報提供のみなので最後に実行

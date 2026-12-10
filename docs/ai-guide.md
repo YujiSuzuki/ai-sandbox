@@ -108,16 +108,16 @@ export HOSTMCP_SERVER_URL=http://host.docker.internal:9090
 
 ---
 
-## Updating This Template
+## Updating AI Sandbox
 
-### Find the Template Remote
+### Find the Original Repository's Remote
 
-Don't assume `origin` is the template: users may have pointed it at their own repository. Run `git remote -v` and compare with `TEMPLATE_REPO` in `.sandbox/config/template-source.conf`:
+Don't assume `origin` is the original AI Sandbox repository: users may have pointed it at their own repository. Run `git remote -v` and compare with `TEMPLATE_REPO` in `.sandbox/config/template-source.conf`:
 
 | Situation | `<remote>` to use below |
 |---|---|
-| `upstream` points to the template | `upstream` |
-| `origin` points to the template | `origin` |
+| `upstream` points to the original repository | `upstream` |
+| `origin` points to the original repository | `origin` |
 | Neither does (created via "Use this template") | `upstream`, after connecting the histories once — follow [updating.md](updating.md#if-you-created-from-the-github-template) Option B, with user approval |
 | Not a Git repository (ZIP download) | None — follow [updating.md](updating.md#if-you-downloaded-the-zip) |
 
@@ -145,7 +145,7 @@ go run .sandbox/tools/update-check.go
    ```bash
    git fetch <remote> main
    git log HEAD..<remote>/main --oneline
-   git diff HEAD...<remote>/main --stat   # three dots: template changes only
+   git diff HEAD...<remote>/main --stat   # three dots: upstream changes only
    ```
 
 2. **Identify affected components**
@@ -196,7 +196,7 @@ Do not check for updates proactively unless user asks or is experiencing issues.
 
 ### Updating sandbox-mcp (the binary)
 
-The check above is for the **template** repo. The `sandbox-mcp` binary itself (installed separately via `go install`) is versioned independently and has its own check:
+The check above is for the **AI Sandbox** repo. The `sandbox-mcp` binary itself (installed separately via `go install`) is versioned independently and has its own check:
 
 ```bash
 # Detect: compares the installed `sandbox-mcp version` against the latest
@@ -207,7 +207,7 @@ cat .sandbox/.state/update-check-sandbox-mcp
 sandbox-mcp version   # installed version
 ```
 
-`check-sandbox-mcp-updates.py` runs automatically near the start of `startup.sh`'s SandboxMCP registration step, right after detecting that `sandbox-mcp` is already installed and before the CLI registration call (`claude mcp add`) that follows. Unlike the template check, it notifies on every check while the installed version is behind the latest release (not just once) since there's a real installed-version ground truth to compare against.
+`check-sandbox-mcp-updates.py` runs automatically near the start of `startup.sh`'s SandboxMCP registration step, right after detecting that `sandbox-mcp` is already installed and before the CLI registration call (`claude mcp add`) that follows. Unlike the AI Sandbox update check, it notifies on every check while the installed version is behind the latest release (not just once) since there's a real installed-version ground truth to compare against.
 
 To update manually:
 ```bash
@@ -230,7 +230,7 @@ Other flags and env vars:
 
 ## Customization Workflow
 
-When a user wants to adapt this template for their project, **do the work yourself**.
+When a user wants to adapt AI Sandbox for their project, **do the work yourself**.
 
 ### Step 1: Gather project information
 
@@ -260,9 +260,9 @@ Update `allowed_containers` and `exec_whitelist` in the generated `.sandbox/conf
 
 ### Step 4: Update AI configuration
 
-- `.claude/settings.json` — The template ships none. Add deny patterns for the user's secrets to each project's own `.claude/settings.json`; they are merged into the root file at startup (see [Merge Behavior](#claudesettingsjson-merge-behavior))
+- `.claude/settings.json` — AI Sandbox ships none. Add deny patterns for the user's secrets to each project's own `.claude/settings.json`; they are merged into the root file at startup (see [Merge Behavior](#claudesettingsjson-merge-behavior))
 - `.aiexclude` — Update secret patterns (gitignore syntax; HostMCP imports them as blocked paths)
-- `CLAUDE.md` — Keep the template text. Put project-specific rules in each project's own `CLAUDE.md`, and workspace-wide notes in a root `PROJECT.md` (create it if missing; `CLAUDE.md` already imports it)
+- `CLAUDE.md` — Keep the shipped text. Put project-specific rules in each project's own `CLAUDE.md`, and workspace-wide notes in a root `PROJECT.md` (create it if missing; `CLAUDE.md` already imports it)
   - Ask user about the development workflow rules (TDD, `commit-msg.py` / `github-release.py`): keep, remove, or customize? Edit these in place, in every spot they appear: `grep -nE "commit-msg|github-release|TDD" CLAUDE.md`
 
 ### Step 5: Run validation
@@ -491,7 +491,7 @@ A specific bash 3.2 pitfall: a bare `$var` immediately followed by a non-ASCII c
 │   ├── tools/               # Utility tools
 │   │   ├── search-history.go         # Conversation history search
 │   │   ├── usage-report.go           # Token usage report
-│   │   └── update-check.go           # Template update check
+│   │   └── update-check.go           # AI Sandbox update check
 │   └── sandbox-mcp-setup/    # Startup context scripts run by SandboxMCP
 │
 ├── .devcontainer/          # VS Code Dev Container
@@ -551,7 +551,7 @@ See [docs/reference.md](reference.md) → "Running Multiple DevContainers" for d
 `check-secret-sync.py` reads patterns from the files below. It runs only when `.claude/settings.json` exists; without it, the script exits without reading `.aiexclude` / `.geminiignore` either.
 - `.claude/settings.json` — Claude Code deny rules of the form `Read(...)`
 - `.aiexclude` — gitignore-syntax secret patterns (Gemini Code Assist's exclusion-file format; HostMCP also imports it as blocked paths)
-- `.geminiignore` — same format (Gemini CLI's file name); not shipped with the template; read if present
+- `.geminiignore` — same format (Gemini CLI's file name); not shipped with AI Sandbox; read if present
 
 `.gitignore` is intentionally **not supported** — it contains many non-secret patterns (`node_modules/`, `dist/`, `*.log`, `.DS_Store`) that would create noise in sync checks. AI exclusion files should explicitly list only secrets, keeping the intent clear and maintenance easy. If a user asks why `.gitignore` isn't checked, explain this design decision.
 

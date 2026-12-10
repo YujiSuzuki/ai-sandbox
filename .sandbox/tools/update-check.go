@@ -1,12 +1,12 @@
-// update-check - Check for AI Sandbox template updates
+// update-check - Check for AI Sandbox updates
 //
-// Reads the update check state file and template configuration to show
-// whether a newer version of the template is available.
+// Reads the update check state file and update-check configuration to show
+// whether a newer version of AI Sandbox is available.
 //
 // Usage:
 //   go run .sandbox/tools/update-check.go [options]
 //   -state <path>   State file path (default: .sandbox/.state/update-check)
-//   -config <path>  Template config path (default: .sandbox/config/template-source.conf)
+//   -config <path>  Update-check config path (default: .sandbox/config/template-source.conf)
 //   -json           JSON output
 //
 // Examples:
@@ -15,8 +15,8 @@
 //
 // ---
 //
-// AI Sandbox テンプレートの更新チェックツール。
-// 更新チェック状態ファイルとテンプレート設定を読み取り、
+// AI Sandbox の更新チェックツール。
+// 更新チェック状態ファイルと設定ファイルを読み取り、
 // 新しいバージョンが利用可能かどうかを表示します。
 //
 // 使い方:
@@ -51,7 +51,7 @@ type updateStatus struct {
 
 func main() {
 	stateFile := flag.String("state", ".sandbox/.state/update-check", "State file path")
-	configFile := flag.String("config", ".sandbox/config/template-source.conf", "Template config path")
+	configFile := flag.String("config", ".sandbox/config/template-source.conf", "Update-check config path")
 	jsonOutput := flag.Bool("json", false, "JSON output")
 	flag.Parse()
 
@@ -77,7 +77,7 @@ func main() {
 		return
 	}
 
-	fmt.Println("📦 Template Update Status")
+	fmt.Println("📦 AI Sandbox Update Status")
 	fmt.Println()
 	if status.LatestVersion != "" {
 		fmt.Printf("Latest version: %s\n", status.LatestVersion)

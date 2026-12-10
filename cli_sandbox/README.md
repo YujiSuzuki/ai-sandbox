@@ -59,7 +59,7 @@ COLORTERM=truecolor       # Color output
 SANDBOX_MEMORY_LIMIT=4gb  # Container memory limit
 ```
 
-Note: `COMPOSE_PROJECT_NAME` has default values set within each startup script (`claude.sh` → `cli-claude`, `ai_sandbox.sh` → `cli-ai-sandbox`). Unless overridden in `.env`, each script's default is further auto-suffixed with the workspace directory name, so different workspaces sharing this same `cli_sandbox/` template don't collide on the same named volume. Setting it in `.env` overrides both the per-script default and the auto-suffixing, applying the same project name across all scripts.
+Note: `COMPOSE_PROJECT_NAME` has default values set within each startup script (`claude.sh` → `cli-claude`, `ai_sandbox.sh` → `cli-ai-sandbox`). Unless overridden in `.env`, each script's default is further auto-suffixed with the workspace directory name, so different workspaces using `cli_sandbox/` don't collide on the same named volume. Setting it in `.env` overrides both the per-script default and the auto-suffixing, applying the same project name across all scripts.
 
 ### SANDBOX_ENV
 

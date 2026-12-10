@@ -8,9 +8,9 @@
 
 ![AI Sandbox demo: secrets stay invisible while AI keeps working](https://raw.githubusercontent.com/YujiSuzuki/ai-sandbox-assets/main/demo.gif)
 
-AI coding agents have unrestricted read access to everything in your project directory — nothing stops them from opening `.env` files, API keys, or private certificates once a search or task leads there. Application-level deny rules can help, but they depend on correct configuration and have [scope limitations](docs/comparison.md). This template takes a different approach, via Docker volume mounts, to make secrets structurally absent at the filesystem level.
+AI coding agents have unrestricted read access to everything in your project directory — nothing stops them from opening `.env` files, API keys, or private certificates once a search or task leads there. Application-level deny rules can help, but they depend on correct configuration and have [scope limitations](docs/comparison.md). AI Sandbox takes a different approach, via Docker volume mounts, to make secrets structurally absent at the filesystem level.
 
-This template creates a Docker-based development environment where:
+It creates a Docker-based development environment where:
 
 - **Secrets are physically absent** — `.env` files and private keys don't exist in AI's filesystem, not blocked by rules — just not there
 - **Misconfigurations are caught automatically** — Startup validation checks that your deny rules and volume mounts are in sync, warning you before AI sees anything
@@ -26,7 +26,7 @@ All you need is **Docker** and **VS Code**. [CLI-only usage is also supported](d
 This project is designed for local development environments and is not intended for production use. See "[Limitations](#limitations)" and "[FAQ](#faq)" for details.
 
 > [!NOTE]
-> **HostMCP** is an optional companion tool that runs on your **host OS**, giving AI inside the sandbox controlled access to the host environment — Docker containers, host tools, and host OS commands. "MCP" (Model Context Protocol) is the open protocol AI tools use to talk to external servers like HostMCP. HostMCP is maintained as a [separate repository](https://github.com/YujiSuzuki/hostmcp) and installed independently. This template works without HostMCP if you don't need any of these features.
+> **HostMCP** is an optional companion tool that runs on your **host OS**, giving AI inside the sandbox controlled access to the host environment — Docker containers, host tools, and host OS commands. "MCP" (Model Context Protocol) is the open protocol AI tools use to talk to external servers like HostMCP. HostMCP is maintained as a [separate repository](https://github.com/YujiSuzuki/hostmcp) and installed independently. AI Sandbox works without HostMCP if you don't need any of these features.
 >
 > | Pattern | Setup | Benefit from HostMCP |
 > |---|---|---|
@@ -62,8 +62,8 @@ This project is designed for local development environments and is not intended 
 - [ai-sandbox-demo Hands-on Guide](https://github.com/YujiSuzuki/ai-sandbox-demo/blob/main/hands-on.md) — Hands-on exercises for security features, using the demo apps
 
 ### 🔧 Setup & Operations
-- [Customization Guide](docs/customization.md) — How to adapt this template to your project
-- [Updating Guide](docs/updating.md) — How to apply updates from new template releases
+- [Customization Guide](docs/customization.md) — How to adapt AI Sandbox to your project
+- [Updating Guide](docs/updating.md) — How to apply updates from new AI Sandbox releases
 - [Reference](docs/reference.md) — Environment settings, options, troubleshooting
 
 ### 🏗️ Architecture
@@ -286,13 +286,13 @@ See [ai-sandbox-demo](https://github.com/YujiSuzuki/ai-sandbox-demo) for setup i
 
 ---
 
-## Updating This Template
+## Updating AI Sandbox
 
 New versions are checked automatically on startup. When an update is available, you'll see a notification with the version info and a link to the release notes.
 
 **Easiest way:** Ask your AI assistant — `"Please update to the latest version"`. It handles version checks, conflict detection, and rebuilds for you.
 
-**Manual update:** See [Updating Guide](docs/updating.md) for step-by-step instructions (both clone and template users).
+**Manual update:** See [Updating Guide](docs/updating.md) for step-by-step instructions (for clone, "Use this template", and ZIP setups).
 
 ---
 
@@ -492,7 +492,7 @@ See [Customization Guide](docs/customization.md) for how to add your own project
 
 # Supported AI Tools
 
-The maintainer develops this template with **Claude Code** (Anthropic), so that is the tool it is tested with: `startup.sh` registers HostMCP/SandboxMCP with it automatically, and `CLAUDE.md` holds the behavioral rules. Setup files for other AI tools (Gemini CLI, Gemini Code Assist, Cursor, Copilot, and so on) are not included, because the maintainer cannot maintain them.
+The maintainer develops AI Sandbox with **Claude Code** (Anthropic), so that is the tool it is tested with: `startup.sh` registers HostMCP/SandboxMCP with it automatically, and `CLAUDE.md` holds the behavioral rules. Setup files for other AI tools (Gemini CLI, Gemini Code Assist, Cursor, Copilot, and so on) are not included, because the maintainer cannot maintain them.
 
 Other AI tools aren't blocked. Volume-mount secret hiding works at the filesystem level, so it applies to whatever tool runs inside the container. However, the hook that injects session-start notices into the conversation is configured only for Claude Code. For any other client, SandboxMCP puts those notices (git status, language, the undeclared-secret warning, and so on) directly into its server instructions; how that tool shows the instructions to the AI, and whether it truncates them, is up to the tool and not tested here.
 
@@ -529,7 +529,7 @@ A: Yes! This can be combined with HashiCorp Vault, AWS Secrets Manager, or other
 | [Getting Started Guide](docs/getting-started.md) | Step-by-step setup from zero to a working environment |
 | [Relationship to Existing Solutions](docs/comparison.md) | How this compares to Claude Code Sandbox, Docker AI Sandboxes, firejail, etc. |
 | [ai-sandbox-demo Hands-on Guide](https://github.com/YujiSuzuki/ai-sandbox-demo/blob/main/hands-on.md) | Hands-on exercises for security features, using the demo apps |
-| [Customization Guide](docs/customization.md) | How to adapt this template to your project |
+| [Customization Guide](docs/customization.md) | How to adapt AI Sandbox to your project |
 | [Reference](docs/reference.md) | Environment settings, options, troubleshooting |
 | [Architecture Details](docs/architecture.md) | Security mechanisms and architecture diagrams |
 | [Network Restrictions](docs/network-firewall.md) | How to add firewall to AI Sandbox |
@@ -539,7 +539,7 @@ A: Yes! This can be combined with HashiCorp Vault, AWS Secrets Manager, or other
 | [Plugin Guide](docs/plugins.md) | Claude Code plugins for multi-repo setups |
 | [Demo App Guide](https://github.com/YujiSuzuki/ai-sandbox-demo) | Running the SecureNote demo (separate repository) |
 | [CLI Sandbox Guide](cli_sandbox/README.md) | Terminal-based sandbox |
-| [Updating This Template](docs/updating.md) | How to update from a new release |
+| [Updating AI Sandbox](docs/updating.md) | How to update from a new release |
 | [Conversation History Search Tool](docs/search-history.md) | Detailed usage of search-history |
 | [Host Tools List](.sandbox/host-tools/README.md) | Detailed usage of bundled host tools |
 

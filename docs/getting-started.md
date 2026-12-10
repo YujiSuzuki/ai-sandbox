@@ -116,7 +116,7 @@ During DevContainer startup, these processes run automatically:
 3. AI settings merge (consolidates `.claude/settings.json` from subprojects)
 4. Secret config validation (checks `docker-compose.yml` settings are correct)
 5. SandboxMCP build and registration (makes `.sandbox/` tools available to AI)
-6. Template update check
+6. AI Sandbox update check
 
 Validation results appear in the VS Code terminal. If you see `✓` (success) for each check, everything is fine.
 

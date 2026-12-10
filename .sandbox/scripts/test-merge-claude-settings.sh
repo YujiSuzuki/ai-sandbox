@@ -457,7 +457,7 @@ test_merge_deeply_nested_project() {
 
     setup
 
-    # e.g. a template repo checked out under a subdirectory, with a project
+    # e.g. a repo checked out under a subdirectory, with a project
     # added/migrated into it afterwards (matches real ai-sandbox-demo layout:
     # <workspace>/mainte/ai-sandbox-demo/demo-apps-ios/.claude/settings.json)
     mkdir -p "$TEST_WORKSPACE/group/project-c/.claude"

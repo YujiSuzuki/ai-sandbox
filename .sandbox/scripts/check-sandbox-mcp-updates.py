@@ -2,7 +2,7 @@
 # check-sandbox-mcp-updates.py
 # Check for updates to the installed sandbox-mcp binary
 #
-# Unlike check-upstream-updates.py (which only knows a new template tag
+# Unlike check-upstream-updates.py (which only knows a new AI Sandbox release tag
 # exists), this script compares the actually installed `sandbox-mcp version`
 # against the latest GitHub release tag, since we have real ground truth here.
 #
@@ -55,10 +55,10 @@ from _python_common import (
     update_state,
 )
 
-# This is a fixed infra dependency of the template, not a swappable source,
+# This is a fixed infra dependency of AI Sandbox, not a swappable source,
 # so it's a constant rather than a config file value (consistent with the
 # already-hardcoded repo references in startup.sh).
-# テンプレートに同梱される固定の依存パッケージであり、差し替え可能な設定値ではないため
+# AI Sandbox が固定で依存するパッケージであり、差し替え可能な設定値ではないため
 # 定数として扱う（startup.sh に既にハードコードされているリポジトリ参照と同様）。
 SANDBOX_MCP_REPO = "YujiSuzuki/sandbox-mcp"
 

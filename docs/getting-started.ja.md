@@ -125,7 +125,7 @@ DevContainer の起動中、以下の処理が自動で行われます：
 3. AI 設定のマージ（サブプロジェクトの `.claude/settings.json` を統合）
 4. 秘匿設定の検証（`docker-compose.yml` の設定が正しいか自動チェック）
 5. SandboxMCP のビルドと登録（`.sandbox/` 内のツールを AI が使えるようにする）
-6. テンプレートの更新チェック
+6. AI Sandbox の更新チェック
 
 VS Code のターミナルに検証結果が表示されます。`✓`（成功）が並んでいれば問題ありません。
 

@@ -10,7 +10,7 @@
 #   - .aiexclude             (gitignore-style secret patterns;
 #                             Gemini Code Assist's file format)
 #   - .geminiignore          (same format; Gemini CLI's file name.
-#                             Not shipped with the template; read if present)
+#                             Not shipped with AI Sandbox; read if present)
 #
 # Runs only when .claude/settings.json exists: without it, the script exits
 # early and reads neither .aiexclude nor .geminiignore.
@@ -36,7 +36,7 @@
 #   - .aiexclude             (gitignore 形式の秘匿パターン。
 #                             Gemini Code Assist のファイル形式)
 #   - .geminiignore          (同じ形式。Gemini CLI のファイル名。
-#                             テンプレートには含まれず、置いてあれば読む)
+#                             AI Sandbox には含まれず、置いてあれば読む)
 #
 # .claude/settings.json があるときだけ動く。ない場合はすぐに終了し、
 # .aiexclude も .geminiignore も読まない。

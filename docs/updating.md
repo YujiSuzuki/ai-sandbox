@@ -2,7 +2,7 @@
 
 [日本語版はこちら](updating.ja.md)
 
-How to apply updates from the original template to your project.
+How to apply updates from the original AI Sandbox repository to your project.
 
 [← Back to README](../README.md)
 
@@ -60,7 +60,7 @@ Your AI assistant will:
 4. Apply the update after your confirmation
 5. Rebuild necessary components (SandboxMCP, etc.)
 
-This works for both clone and template users — the AI assistant will determine your setup and choose the right approach.
+This works whether you cloned, used "Use this template", or downloaded the ZIP — the AI assistant will determine your setup and choose the right approach.
 
 ---
 

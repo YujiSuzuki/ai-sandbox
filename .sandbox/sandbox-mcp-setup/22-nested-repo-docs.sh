@@ -291,9 +291,8 @@ REPOS=$(printf '%s\n%s\n' "$GIT_REPOS" "$NON_GIT_DOC_DIRS" | sed '/^$/d' | sort 
 # auto-loaded the same way, though, so those still get an excerpt like any
 # other repo.
 #
-# Resolved dynamically (not hardcoded) because this is a template, and
-# other users may place this repo at a different path within their
-# workspace.
+# Resolved dynamically (not hardcoded) because other users may place
+# this repo at a different path within their workspace.
 # ---
 # 内容: ワークスペース直下のCLAUDE.mdがどのネストされたリポジトリに属す
 # かを特定する -- そのリポジトリのCLAUDE.mdフォールバック抜粋を後述の
@@ -305,9 +304,8 @@ REPOS=$(printf '%s\n%s\n' "$GIT_REPOS" "$NON_GIT_DOC_DIRS" | sed '/^$/d' | sort 
 # README.ja.mdは同様には自動読み込みされないため、他のリポジトリと同じく
 # 抜粋を表示する。
 #
-# 動的に解決している理由: ハードコードせず動的に解決しているのは、これが
-# テンプレートであり、利用者によってこのリポジトリのワークスペース内配置
-# パスが異なりうるため。
+# 動的に解決している理由: ハードコードせず動的に解決しているのは、利用者に
+# よってこのリポジトリのワークスペース内配置パスが異なりうるため。
 SELF_REPO=""
 if [ -L "$WORKSPACE/CLAUDE.md" ]; then
   resolved=$(readlink -f "$WORKSPACE/CLAUDE.md" 2>/dev/null)

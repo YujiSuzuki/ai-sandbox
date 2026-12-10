@@ -71,7 +71,7 @@ Both AI Sandbox environments (DevContainer and CLI Sandbox) automatically run th
 | Configuration consistency | Verifies secret hiding settings match between DevContainer and CLI Sandbox |
 | Secret hiding verification | Confirms `.env` and `secrets/` are actually hidden from AI |
 | Sync check | Ensures files blocked in AI settings are also hidden in docker-compose |
-| Template updates | Notifies if a newer template version is available |
+| AI Sandbox updates | Notifies if a newer AI Sandbox release is available |
 
 If any issues are found, warnings are displayed and you can review them before continuing. <ins>This ensures you never work with a misconfigured environment without knowing.</ins>
 

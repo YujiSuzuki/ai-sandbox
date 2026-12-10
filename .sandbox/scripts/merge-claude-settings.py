@@ -124,14 +124,14 @@ NC = "\033[0m"
 
 def find_project_settings(workspace_root: Path) -> list:
     """Finds every subproject .claude/settings.json under workspace_root, up
-    to maxdepth 8 (matches a template checked out under a subdirectory with
+    to maxdepth 8 (matches a repo checked out under a subdirectory with
     projects added/migrated into it afterwards, e.g.
     <workspace>/mainte/ai-sandbox-demo/demo-apps-ios/.claude/settings.json
     at depth 5), pruning known heavy/irrelevant directories, excluding the
     workspace root's own settings.json.
 
     ワークスペース直下のサブプロジェクトの .claude/settings.json を
-    maxdepth 8まで検索する（テンプレートがサブディレクトリ配下にあり、
+    maxdepth 8まで検索する（リポジトリがサブディレクトリ配下にあり、
     後からプロジェクトを追加/移行する構成 -- 例:
     <workspace>/mainte/ai-sandbox-demo/demo-apps-ios/.claude/settings.json
     は深さ5 -- に対応できる余裕を持たせている）。既知の重い/無関係な

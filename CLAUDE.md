@@ -1,7 +1,7 @@
 # AI Sandbox Environment with HostMCP - Context for AI Assistants
 
 <!--
-Using this template for your own project? Keep this file mostly as is, so template updates merge cleanly.
+Using AI Sandbox for your own project? Keep this file mostly as is, so AI Sandbox updates merge cleanly.
 - Project-specific rules: each project's own CLAUDE.md
 - Workspace-wide notes: create PROJECT.md next to this file (already imported at the end)
 - Personal notes (not committed): CLAUDE.local.md, loaded automatically
@@ -225,8 +225,8 @@ For detailed information, read the relevant file when needed:
 |-------|------|
 | HostMCP setup & troubleshooting | [docs/ai-guide.md → HostMCP Setup](docs/ai-guide.md#hostmcp-setup-and-troubleshooting) |
 | HostMCP client command reference | [docs/ai-guide.md → Client Fallback](docs/ai-guide.md#hostmcp-client-fallback) |
-| Template update procedure | [docs/ai-guide.md → Updating](docs/ai-guide.md#updating-this-template) |
-| Template customization workflow | [docs/ai-guide.md → Customization](docs/ai-guide.md#customization-workflow) |
+| AI Sandbox update procedure | [docs/ai-guide.md → Updating](docs/ai-guide.md#updating-ai-sandbox) |
+| Customization workflow | [docs/ai-guide.md → Customization](docs/ai-guide.md#customization-workflow) |
 | SandboxMCP extensions | [docs/ai-guide.md → SandboxMCP](docs/ai-guide.md#sandboxmcp-extensions) |
 | Writing meaningful tests | [docs/ai-guide.md → Tests](docs/ai-guide.md#writing-meaningful-tests) |
 | XCUITest screenshot automation | [docs/ai-guide.md → XCUITest](docs/ai-guide.md#xcuitest-screenshot-automation) |
