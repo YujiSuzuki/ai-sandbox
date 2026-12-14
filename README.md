@@ -550,14 +550,6 @@ A: Yes! This can be combined with HashiCorp Vault, AWS Secrets Manager, or other
 MIT License - See [LICENSE](LICENSE)
 
 
-## Consulting / Hire Me
-
-Open to consulting on MCP server security and AI agent sandbox design.
-
-- GitHub: https://github.com/YujiSuzuki
-- LinkedIn: https://www.linkedin.com/in/yuji-suzuki-dev
-
-
 ## Sponsor
 
 This project is a small OSS maintained by a solo developer, and sponsorship helps fund vulnerability response and ongoing maintenance. I hope this project is useful to people.

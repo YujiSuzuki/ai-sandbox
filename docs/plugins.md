@@ -4,10 +4,7 @@
 
 [← Back to README.md](../README.md)
 
-**Note:** This document covers Claude Code plugins, a Claude Code feature.
-
-**Note:** This explanation applies when each project is managed as an independent Git repository.
-If you're using a monorepo, standard plugin usage works fine. If you're using a multi-repo structure (independent repositories), some considerations apply, and this document explains them.
+Claude Code plugins (such as `/code-review`) only work inside a project directory. This document explains how to use them from the parent directory of a workspace where each project is its own Git repository (multi-repo). If you're using a monorepo, standard plugin usage works fine.
 
 ## Prerequisites
 

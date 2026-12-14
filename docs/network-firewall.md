@@ -2,15 +2,11 @@
 
 [日本語版はこちら](network-firewall.ja.md)
 
-How to add network restrictions to AI Sandbox.
+AI Sandbox provides secret file hiding and cross-container access, but **does not include network restrictions**: outbound traffic from the container is unrestricted. If needed, use Anthropic's official firewall script to allow traffic only to approved domains.
 
 [← Back to README](../README.md)
 
 ---
-
-## Network Restrictions in AI Sandbox
-
-AI Sandbox provides secret file hiding and cross-container access, but **does not include network restrictions**. Outbound traffic from the AI Sandbox container is unrestricted, so consider adding a firewall if needed.
 
 ## Anthropic's Official Firewall Script
 

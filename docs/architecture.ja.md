@@ -2,7 +2,7 @@
 
 [English version here](architecture.md)
 
-AI Sandbox + HostMCP の仕組みを図解で詳しく説明します。
+AI Sandbox + HostMCP の仕組みを図で説明します。秘匿ファイルの隠蔽、コンテナアクセスの制御、Docker ソケットを渡さない理由、SandboxMCP の順に読めます。
 
 [← README に戻る](../README.ja.md)
 
@@ -136,16 +136,16 @@ volumes:
   - /dev/null:/workspace/your-api/.env:ro
 
 tmpfs:
-  # 秘匿ディレクトリを隠す。末尾の "# @secret" タグは必須 — 付け忘れると
-  # validate-secrets.py はサイレントに除外するが、check-secret-sync.py は
-  # 逆に「欠落」として可視化されたエラーを報告する。
+  # 秘匿ディレクトリを隠す。末尾の "# @secret" タグは必須。付け忘れると、
+  # validate-secrets.py は何も表示せずに対象から外すが、check-secret-sync.py は
+  # 「欠落」としてエラーを出す。
   - /workspace/your-api/secrets  # @secret
 ```
 
 **結果:**
 - AIには空のファイル/ディレクトリに見える
 - 実際のコンテナは本物の秘匿情報にアクセス可能
-- 開発は通常通り動作！
+- 開発は通常どおり動作する
 
 > **実際の動作を確認:** [ai-sandbox-demo](https://github.com/YujiSuzuki/ai-sandbox-demo) に SecureNote を使った完全なデモが含まれています。
 
@@ -190,7 +190,7 @@ hostmcp.get_logs("securenote-api", { tail: "50" })
 # Claude は HostMCP経由でテストを実行:
 hostmcp.exec_command("securenote-api", "npm test")
 
-# 問題が特定され、修正完了！
+# 問題が特定され、修正できた
 ```
 
 ### 3. 基本的なサンドボックス保護
@@ -235,7 +235,7 @@ Docker ソケットへのアクセスは、ホスト OS の管理者権限を持
 
 つまり、ボリュームマウントで秘匿ファイルを隠していても、ソケット経由で簡単に回避できてしまいます。
 
-**HostMCP はこの問題を解決するために存在します：**
+**HostMCP は、この問題を避けるための仕組みです：**
 
 | | Docker ソケット直接 | HostMCP 経由 |
 |---|---|---|
@@ -270,8 +270,8 @@ AIができること：
 
 HostMCP（ホストOS側）とは別に、**SandboxMCP** がコンテナ内で動作します。
 
-SandboxMCPは、プロジェクト固有のスクリプトやツールを自動検出し、起動時にワークスペースの状況 （git status や HostMCP 未接続かつ host-tools が使えない状態を先に警告するなどの動的に変わる環境情報）を AI にあらかじめ把握してもらえる仕組みがあります。
-これはフルシェルアクセスを持つAIエージェントにとっても意味があります——AI自身が「探しに行く」判断をしなくても、情報が最初から手元にあるからです。
+SandboxMCP は、プロジェクト固有のスクリプトやツールを自動で見つけます。また、起動時にワークスペースの状況（git status や、HostMCP に未接続で host-tools が使えない状態の警告など、そのつど変わる環境情報）を AI に先に渡します。
+シェルを自由に使える AI エージェントにとっても、これは意味があります。AI が「探しに行く」かどうかを判断しなくても、情報が最初から手元にあるからです。
 詳しい理由は [sandbox-mcp README](https://github.com/YujiSuzuki/sandbox-mcp#readme) を参照してください。
 
 ```
@@ -459,10 +459,39 @@ AI アシスタントは `list_scripts` でスクリプトを発見し、`get_sc
 
 これにより、現在のサンドボックス環境の種類やネストしたリポジトリの状態などを、毎回説明しなくてもAIが把握できるようになります。
 
-上記のスクリプトは実際にはすべて `# @output: file` ヘッダーを使い、標準出力を `instructions` に直接埋め込まずファイルへ書き出しています。`instructions` にはバイト数の上限があり、超過するとMCPクライアント側で無音のまま切り詰められるため（何が削られたか手がかりが残らない）、その回避策です。仕組みの詳細は [sandbox-mcp の README](https://github.com/YujiSuzuki/sandbox-mcp/blob/main/README.ja.md#セットアップスクリプトsandboxsandbox-mcp-setup)を参照してください。
+上記のスクリプトは実際にはすべて `# @output: file` ヘッダーを使い、標準出力を `instructions` に直接埋め込まずファイルへ書き出しています。
 
-ファイルへ書き出した後も `instructions` には1行のポインタが残りますが、他のsystem-reminderに埋もれて見落とされやすい問題が残ります。これを解消するため、ai-sandbox独自のUserPromptSubmitフック（[.sandbox/hooks/setup-output-reminder.sh](../.sandbox/hooks/setup-output-reminder.sh)、`startup.sh` が自動登録）が、接続開始時点のsetup-outputディレクトリごとに一度だけ、ファイルの中身そのものを`additionalContext`として次のプロンプト送信時に埋め込みます。パスの再掲ではなく内容そのものを載せるため、読み飛ばす余地がありません。
+`instructions` にはバイト数の上限があり、超過するとMCPクライアント側で無音のまま切り詰められるため（何が削られたか手がかりが残らない）、その回避策です。
 
-この「1回だけ」は単なるFYI情報には十分ですが、AIに実際の対応を求める内容（例: [25-undeclared-secrets-diff.sh](../.sandbox/sandbox-mcp-setup/25-undeclared-secrets-diff.sh) — 検出結果を最初の返信でユーザーに必ず伝える必要がある）には不十分です。8件の単純FYIファイルと一緒くたに1回しか出されないと、本来対応が必要な項目でもAIが丸ごと見落としてしまうことがあります。スクリプトのヘッダーコメントに `# @output: file` と並べて `# @notify: persistent` を追加すると、この一括ダンプの対象から外れ、代わりに独立した、より目立つブロックとして毎ターン繰り返し通知されるようになります。これはsandbox-mcp側には存在しない、`setup-output-reminder.sh` 自身が解釈するai-sandbox独自の規約です（sandbox-mcpはこのタグを一切認識しません）。通知はAIが対応済みマーカー（案内された`<name>.resolved`パスに対して`touch`を実行）を作成するか、上限回数（デフォルト5回、`PERSISTENT_NOTIFY_CAP`環境変数で変更可）に達するまで続きます。
+仕組みの詳細は [sandbox-mcp の README](https://github.com/YujiSuzuki/sandbox-mcp/blob/main/README.ja.md#セットアップスクリプトsandboxsandbox-mcp-setup)を参照してください。
 
-繰り返し通知の内容がディスク上の未確定な状態と対応しているプロデューサー側スクリプトの場合、検知直後に無条件でその状態を書き込んでしまうと（配送が証明されるまで待たない場合）、プロンプトが一度も送られないままセッションが終わったときや、AIが通知を読んでも実際には人間へ伝えなかったときに、検知が黙って失われてしまいます（これはまさに[check-undeclared-secrets-diff.py](../.sandbox/scripts/check-undeclared-secrets-diff.py)がかつて抱えていた問題です）。このようなスクリプトは `# @notify: persistent` と並べて `# @confirm-target: <ワークスペース相対パス>` を追加できます。AIがその通知の `<name>.resolved` をtouchした時点（上の再掲を止めるのと同じマーカー、つまり通知がembedされた時点ではなく、AIが実際に人間へ伝えたことを確認した時点）で、`setup-output-reminder.sh` は spilled `.txt` と同じ場所にある（タグで宣言された絶対パスではなく、慣例で `<name>.pending.json` という名前の）pendingファイルを、丸ごと上書きするのではなく `undeclared` の内容を既存分とマージしたうえで `@confirm-target` パスへ昇格させます。解決するまでの間、プロデューサー側スクリプトは毎回の実行で最新のスキャンからpendingファイルを作り直し、まだ進んでいないtargetファイルと比較し続けることが期待されます。これにより、未確定の検知は黙って消えるのではなく、毎回「新規」として報告され続けます。pendingファイルを単一の共有パスではなくこの通知自身のPIDディレクトリに閉じ込めることで、あるセッションの昇格は常に自分自身の候補だけを読み、同時に生存している別セッションのものを読むことはありません。ただしそれだけでは不十分で、各セッションのpendingファイルは接続時点で固定されたスナップショットであるため、より新しいスナップショットを先に昇格させた速いセッションの後から遅いセッションが古いスナップショットで昇格すると、その新しい確定内容を巻き戻しかねません — 上書きではなくマージすることで、セッション間の解決順序に関わらず昇格を単調（確定済み集合を拡張するだけで、決して縮小させない）に保っています。
+ファイルへ書き出した後も `instructions` には1行のポインタが残りますが、他のsystem-reminderに埋もれて見落とされやすい問題が残ります。
+
+これを解消するため、ai-sandbox独自のUserPromptSubmitフック（[.sandbox/hooks/setup-output-reminder.sh](../.sandbox/hooks/setup-output-reminder.sh)、`startup.sh` が自動登録）が、接続開始時点のsetup-outputディレクトリごとに一度だけ、ファイルの中身そのものを`additionalContext`として次のプロンプト送信時に埋め込みます。
+
+パスの再掲ではなく内容そのものを載せるため、読み飛ばす余地がありません。
+
+
+この「1回だけ」は単なるFYI情報には十分ですが、AIに実際の対応を求める内容（例: [25-undeclared-secrets-diff.sh](../.sandbox/sandbox-mcp-setup/25-undeclared-secrets-diff.sh) — 検出結果を最初の返信でユーザーに必ず伝える必要がある）には不十分です。
+
+8件の単純FYIファイルと一緒くたに1回しか出されないと、本来対応が必要な項目でもAIが丸ごと見落としてしまうことがあります。
+
+スクリプトのヘッダーコメントに `# @output: file` と並べて `# @notify: persistent` を追加すると、この一括ダンプの対象から外れ、代わりに独立した、より目立つブロックとして毎ターン繰り返し通知されるようになります。これはsandbox-mcp側には存在しない、`setup-output-reminder.sh` 自身が解釈するai-sandbox独自の規約です（sandbox-mcpはこのタグを一切認識しません）。
+
+通知はAIが対応済みマーカー（案内された`<name>.resolved`パスに対して`touch`を実行）を作成するか、上限回数（デフォルト5回、`PERSISTENT_NOTIFY_CAP`環境変数で変更可）に達するまで続きます。
+
+
+繰り返し通知の内容がディスク上の未確定な状態と対応しているプロデューサー側スクリプトの場合、検知直後に無条件でその状態を書き込んでしまうと（配送が証明されるまで待たない場合）、プロンプトが一度も送られないままセッションが終わったときや、AIが通知を読んでも実際には人間へ伝えなかったときに、検知が黙って失われてしまいます（これはまさに[check-undeclared-secrets-diff.py](../.sandbox/scripts/check-undeclared-secrets-diff.py)がかつて抱えていた問題です）。
+
+このようなスクリプトは `# @notify: persistent` と並べて `# @confirm-target: <ワークスペース相対パス>` を追加できます。
+
+AIがその通知の `<name>.resolved` をtouchした時点（上の再掲を止めるのと同じマーカー、つまり通知がembedされた時点ではなく、AIが実際に人間へ伝えたことを確認した時点）で、`setup-output-reminder.sh` は spilled `.txt` と同じ場所にある（タグで宣言された絶対パスではなく、慣例で `<name>.pending.json` という名前の）pendingファイルを、丸ごと上書きするのではなく `undeclared` の内容を既存分とマージしたうえで `@confirm-target` パスへ昇格させます。
+
+解決するまでの間、プロデューサー側スクリプトは毎回の実行で最新のスキャンからpendingファイルを作り直し、まだ進んでいないtargetファイルと比較し続けることが期待されます。
+
+これにより、未確定の検知は黙って消えるのではなく、毎回「新規」として報告され続けます。
+
+pendingファイルを単一の共有パスではなくこの通知自身のPIDディレクトリに閉じ込めることで、あるセッションの昇格は常に自分自身の候補だけを読み、同時に生存している別セッションのものを読むことはありません。
+
+ただしそれだけでは不十分で、各セッションのpendingファイルは接続時点で固定されたスナップショットであるため、より新しいスナップショットを先に昇格させた速いセッションの後から遅いセッションが古いスナップショットで昇格すると、その新しい確定内容を巻き戻しかねません — 上書きではなくマージすることで、セッション間の解決順序に関わらず昇格を単調（確定済み集合を拡張するだけで、決して縮小させない）に保っています。
+

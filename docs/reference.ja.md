@@ -136,7 +136,7 @@ BACKUP_KEEP_COUNT=10 .sandbox/scripts/sync-secrets.py
 **/*.template
 ```
 
-これは gitignore 形式のパターンを使用します。これらのパターンにマッチするファイルは「docker-compose.yml に未設定」警告をトリガーしません。
+パターンは gitignore 形式で、マッチするファイルは「docker-compose.yml に未設定」の警告の対象になりません。
 
 ---
 
@@ -253,7 +253,7 @@ sudo spctl --add --label hostmcp $(which hostmcp)
 AI Sandbox 内でセットアップスクリプトを使うと、HostMCP の登録状態の確認や自動登録ができます：
 
 ```bash
-# 現在の状態を確認（サイレント、スクリプト連携向き）
+# 現在の状態を確認（何も表示しない。スクリプトから使う場合向き）
 .sandbox/scripts/setup-hostmcp.py --check
 # 終了コード: 0 = 接続済み, 1 = 未登録, 2 = 登録済みだがオフライン
 

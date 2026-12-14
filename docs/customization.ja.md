@@ -2,7 +2,7 @@
 
 [English version here](customization.md)
 
-このプロジェクトを始める方法は3つあります。状況に合ったものを選んでください。
+このプロジェクトを始める方法は3つあるので、状況に合ったものを選んでください。
 
 [← README に戻る](../README.ja.md)
 
@@ -25,7 +25,7 @@ git clone https://github.com/YujiSuzuki/ai-sandbox.git
 cd ai-sandbox
 ```
 
-自分のプロジェクトは、この中に別の Git リポジトリとして置けます。そのため、サンドボックス自体を自分の GitHub に置かなくても使えます。
+自分のプロジェクトは、この中に別の Git リポジトリとして置けるので、サンドボックス自体を自分の GitHub に置かなくても使えます。
 
 **自分の GitHub に保存したい場合（チームでの共有など）:**
 
@@ -108,7 +108,7 @@ services:
 
 **ポイント:**
 - `.env` ファイル → `/dev/null` にマウント
-- `secrets/` ディレクトリ → `tmpfs` で空のディレクトリに、末尾の `# @secret` タグを付ける — **必須**: タグを付け忘れると `validate-secrets.py` はサイレントに除外するが、`check-secret-sync.py` は逆に「欠落」として可視化されたエラーを報告する
+- `secrets/` ディレクトリ → `tmpfs` で空のディレクトリに、末尾の `# @secret` タグを付ける（**必須**。付け忘れると、`validate-secrets.py` は何も表示せずに対象から外すが、`check-secret-sync.py` は「欠落」としてエラーを出す）
 - 両方の docker-compose.yml を同じ設定にする
 
 ### カスタムドメイン（任意）
@@ -132,7 +132,7 @@ services:
 3. `check-secret-sync.py` - AI設定でブロックされたファイルが docker-compose.yml で隠蔽されていなければ警告
    - 対応: `.claude/settings.json`（`Read(...)` の形の deny ルール）, `.aiexclude`, `.geminiignore`（AI Sandbox には含まれない。置いてあれば読む）
    - `.claude/settings.json` がないときは動かず、`.aiexclude` / `.geminiignore` も確認しない
-   - 注意: `.gitignore` は意図的に**非対応**です — 秘匿情報以外のパターン（`node_modules/`, `dist/`, `*.log`）が多く含まれノイズになります。AI専用ファイルに秘匿情報のみを明示的に記載してください。
+   - 注意: `.gitignore` は秘匿情報を管理するファイルではないため、対象ではありません。秘匿情報以外のパターン（`node_modules/`, `dist/`, `*.log`）が多く含まれノイズになります。AI専用ファイルに秘匿情報のみを明示的に記載してください。
 
 **手動同期ツール:** `check-secret-sync.py` で未設定ファイルが報告された場合、`.sandbox/scripts/sync-secrets.py` を実行して対話的に追加できます。オプション `4`（プレビュー）でファイルを変更せずに設定内容を確認できます。
 

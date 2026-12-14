@@ -20,7 +20,7 @@
 
 ## 全体像
 
-セットアップは3段階あります。必要な範囲だけ進めてください。
+セットアップは3段階あるので、必要な範囲だけ進めてください。
 
 ```
 ステップ 1〜3: AI Sandbox を動かす（必須）
@@ -184,7 +184,7 @@ hostmcp serve --workspace /path/to/your-repo --sync
 ```
 
 > [!TIP]
-> macOSの場合、ステップ4の `install-hostmcp.sh` がプロジェクトルートに `hostmcp-serve.command` と `hostmcp-sync.command` も作成しています。上記コマンドを打ち直す代わりに `hostmcp-serve.command` をダブルクリックできます。`hostmcp-sync.command` は後で、AIから「新しくステージングされたホストツールの承認が必要です」と言われたときに使います — [ホストツール](host-access.ja.md#ホストツール) を参照してください。
+> macOSの場合、ステップ4の `install-hostmcp.sh` がプロジェクトルートに `hostmcp-serve.command` と `hostmcp-sync.command` も作成しています。上記コマンドを打ち直す代わりに `hostmcp-serve.command` をダブルクリックできます。`hostmcp-sync.command` は後で、AIから「新しくステージングされたホストツールの承認が必要です」と言われたときに使います（[ホストツール](host-access.ja.md#ホストツール) を参照）。
 
 ### 期待される結果
 
@@ -236,7 +236,7 @@ Claude Code で `/mcp` を実行すると、`hostmcp` が **connected** と表�
 ```
 
 > [!NOTE]
-> デモアプリをまだ起動していない場合、コンテナは空かもしれません。それでも接続自体が確認できれば OK です。
+> デモアプリをまだ起動していない場合、コンテナの一覧は空かもしれません。それでも接続自体が確認できれば OK です。
 
 ### うまくいかない場合
 
@@ -248,7 +248,7 @@ Claude Code で `/mcp` を実行すると、`hostmcp` が **connected** と表�
 
 ## ステップ 7: デモアプリを起動する（任意）
 
-ここからは、デモアプリ（[ai-sandbox-demo](https://github.com/YujiSuzuki/ai-sandbox-demo)） を使用して、実際に秘匿情報が AI がアクセスできない事を確認したり、 Sandbox内からSandbox外の他のコンテナを操作やログの確認ができる事を体験してみましょう。
+ここからは、デモアプリ（[ai-sandbox-demo](https://github.com/YujiSuzuki/ai-sandbox-demo)）を使って、AI が秘匿情報にアクセスできないことを確かめたり、Sandbox の中から外のコンテナを操作したりログを確認したりできることを体験してみましょう。
 
 セットアップの詳細は [ai-sandbox-demo README](https://github.com/YujiSuzuki/ai-sandbox-demo) を、デモアプリ起動後のプロンプト例や演習は [ハンズオンガイド](https://github.com/YujiSuzuki/ai-sandbox-demo/blob/main/hands-on.ja.md) を参照してください。
 
@@ -304,7 +304,7 @@ AI Sandbox 内の Claude Code で、以下を試してみてください：
 
 ### HostMCP に接続できない
 
-1. 設定済みポートを確認 — `.sandbox/config/hostmcp.yaml` の `server.port`（未設定時は 18080）
+1. 設定済みポートを確認（`.sandbox/config/hostmcp.yaml` の `server.port`。未設定時は 18080）
 2. そのポートが VS Code のポートパネルでフォワードされていたら停止
 3. HostMCP サーバーが起動中か確認: `curl http://localhost:<ポート番号>/health`
 4. `/mcp` → 「Reconnect」を試す

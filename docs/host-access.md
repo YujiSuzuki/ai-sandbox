@@ -2,7 +2,11 @@
 
 [日本語版はこちら](host-access.ja.md)
 
-HostMCP can extend AI's reach beyond containers to the host OS itself. Three features — **Host Tools**, **Container Lifecycle**, and **Host Commands** — let AI perform operations on the host in a controlled, auditable way.
+AI inside AI Sandbox, or in an app such as Claude Desktop, cannot operate on the host OS. HostMCP's host access lets you hand over only the operations you allow.
+
+- **Host Tools** — run approved scripts on the host (e.g. `docker compose up`, Xcode builds)
+- **Container Lifecycle** — start, stop, and restart containers
+- **Host Commands** — run only whitelisted commands (e.g. `git status`, `df -h`)
 
 [<- Back to README](../README.md)
 

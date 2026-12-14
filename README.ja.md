@@ -15,10 +15,10 @@ AI駆動開発の主な特徴:
 
 この「AI駆動開発」を安全に行うための環境が「AI Sandbox Environment + HostMCP + SandboxMCP」です。
 
-AI（Claude Codeなど）にコンテナ内でコードベースへの広い操作権限を与えつつ、秘匿情報の隔離（Docker volume mount）、ホストPCへの安全な橋渡し（HostMCP）、品質担保のためのレビュー用カスタムコマンド（`.sandbox/commands/`）といった仕組みで、AIが主体的に開発を進めても安全性と品質を保てるようにしています。とりわけ重要なのが、次の課題です。
+AI（Claude Codeなど）にコンテナ内でコードベースへの広い操作権限を与えつつ、秘匿情報の隔離（Docker volume mount）、ホストPCへの安全な橋渡し（HostMCP）、品質担保のためのレビュー用カスタムコマンド（`.sandbox/commands/`）といった仕組みで、AIが主体的に開発を進めても安全性と品質を保てるようにしています。
 
 
-AIコーディングエージェントは、プロジェクトディレクトリ内のファイルに無制限にアクセスできます — 探索や作業の途中で `.env` やAPIキー、秘密鍵に行き着いても、それを止める仕組みはありません。アプリケーションレベルのdenyルールである程度防げますが、設定ミスや[スコープの制限](docs/comparison.ja.md)に左右されます。もしシークレットがAIのファイルシステムに存在しなかったら?
+AIコーディングエージェントは、プロジェクトディレクトリ内のファイルに無制限にアクセスできます。探索や作業の途中で `.env` やAPIキー、秘密鍵に行き着いても、それを止める仕組みはありません。アプリケーションレベルのdenyルールである程度防げますが、設定ミスや[スコープの制限](docs/comparison.ja.md)に左右されます。
 
 ![AI Sandboxのデモ: シークレットは見えないまま、AIは開発を続けられる](https://raw.githubusercontent.com/YujiSuzuki/ai-sandbox-assets/main/demo.gif)
 
@@ -29,7 +29,7 @@ AI Sandbox は、Dockerベースで、機密情報をAIから物理的に隠し�
 - **コードは完全にアクセス可能** — 複数プロジェクトのソースコードをAIが読み書きできる
 - **他のコンテナにもアクセスできる** — HostMCPを使えば、AIが別コンテナのログ確認やテスト実行を安全に行える
 - **ヘルパースクリプトやツールを自動発見** — SandboxMCPにより、`.sandbox/` のスクリプトやツールをAIが自動で認識・実行
-- **起動した瞬間から状況把握ずみ** — gitの状態や複数リポジトリの構成を自動でAIに共有。説明ゼロで、AIはすぐ正しいディレクトリから動き出せる
+- **起動した瞬間から状況把握ずみ** — gitの状態や複数リポジトリの構成を自動でAIに共有。説明しなくても、AIは正しいディレクトリで作業を始められる
 - **サンドボックスの外も操作できる** — ホストツールを承認すれば、`docker compose up` のようなホスト操作もAIに任せられる
 - **コードレビューやテスト生成もコマンドひとつで** — 付属のスラッシュコマンドで、レビュー・リファクタ・テスト生成をAIに任せられる（Claude Code）
 
@@ -157,7 +157,7 @@ AIは `.env` の中身を一切見ずに、決済ロジックの実装やレビ�
 ├── client-a-workspace/       ← 専用HostMCPインスタンス（:18080）、専用hostmcp.yaml
 └── client-b-workspace/       ← 専用HostMCPインスタンス（:18081）、専用hostmcp.yaml
 ```
-クライアントごとに専用のワークスペースを用意し、[別々のHostMCPインスタンス](https://github.com/YujiSuzuki/hostmcp#running-multiple-instances)（ポートと設定ファイルを分離）を起動する——各クライアントのAIセッションは自分専用のインスタンスしか参照しないため、他クライアントのコンテナやシークレットへの経路がそもそも存在しない。その上で `allowed_containers` によるコンテナスコープ制限と、`max_depth` による各サブプロジェクトのdenyルール自動インポートを、インスタンス単位の多層防御として重ねる。詳細は[HostMCPの設定リファレンス](https://github.com/YujiSuzuki/hostmcp#configuration-reference)を参照。
+クライアントごとに専用のワークスペースを用意し、[別々のHostMCPインスタンス](https://github.com/YujiSuzuki/hostmcp#running-multiple-instances)（ポートと設定ファイルを分離）を起動する。各クライアントのAIセッションは自分専用のインスタンスしか参照しないため、他クライアントのコンテナやシークレットへの経路がそもそも存在しない。その上で `allowed_containers` によるコンテナスコープ制限と、`max_depth` による各サブプロジェクトのdenyルール自動インポートを、インスタンス単位の多層防御として重ねる。詳細は[HostMCPの設定リファレンス](https://github.com/YujiSuzuki/hostmcp#configuration-reference)を参照。
 
 ---
 
@@ -290,7 +290,7 @@ git clone https://github.com/YujiSuzuki/ai-sandbox-demo
 
 ## AI Sandbox の更新
 
-起動時に新バージョンを自動チェックします。更新があると、バージョン情報とリリースノートへのリンクが表示されます。
+起動時に新バージョンを自動チェックし、更新があればバージョン情報とリリースノートへのリンクを表示します。
 
 **一番簡単な方法:** AIアシスタントに頼む — `「最新バージョンに更新して」`。バージョン確認、競合検出、リビルドまで対応します。
 
@@ -314,7 +314,7 @@ HostMCP は他のコンテナだけでなく、**ホスト OS** へのアクセ�
 
 ### ホストツール
 
-`.sandbox/host-tools/` に配置されたスクリプトを AI が発見・実行できます。新しいツールは **承認ワークフロー** を経由します — `hostmcp tools sync` でレビュー後に初めて実行可能になります。
+`.sandbox/host-tools/` に配置されたスクリプトを AI が発見・実行できます。新しいツールは、`hostmcp tools sync` の **承認ワークフロー** でレビューして初めて実行できるようになります。
 
 ```
 .sandbox/host-tools/           ← AI がツールを提案する場所（ステージング、コンテナ内から見える）
@@ -372,9 +372,9 @@ AI に「使えるスクリプトある？」「会話履歴を検索して」�
 
 ### 会話履歴の検索
 
-Claude Code の過去の会話を検索できるツールが付属しています。AIに話しかけるだけで、過去の会話を横断的に検索して答えてくれます。
+Claude Code の過去の会話を検索できるツールが付属しており、AIに過去の会話について尋ねると、当時の状況を教えてくれます。
 
-**こんな使い方ができます:**
+**聞ける質問の例:**
 
 | 聞き方 | AIがやってくれること |
 |--------|---------------------|
@@ -390,9 +390,9 @@ Claude Code の過去の会話を検索できるツールが付属していま�
 
 ### トークン使用量レポート
 
-Claude Code でどれくらいトークンを使っているか確認できるツールです。モデル別・期間別に集計して、API で使った場合のコスト見積もりもAIに聞けます。
+Claude Code のトークン使用量をモデル別・期間別に集計できるツールで、API で使った場合のコスト見積もりもAIに聞けます。
 
-**こんな使い方ができます:**
+**聞ける質問の例:**
 
 | 聞き方 | AIがやってくれること |
 |--------|---------------------|
@@ -415,7 +415,7 @@ AI: ① ツールでトークン数を集計
 
 ## 付属コマンド（Claude Code）
 
-スラッシュコマンドとして使えるコードレビュー・リファクタ・テスト生成コマンドが付属しています。Git リポジトリがなくても動作します。
+スラッシュコマンドとして使えるコードレビュー・リファクタ・テスト生成コマンドが付属しており、Git リポジトリがなくても動作します。
 
 → コマンド一覧などの詳細は [AI-Sandbox 付属のカスタムコマンド](.sandbox/commands/README.ja.md) を参照
 
@@ -497,7 +497,7 @@ workspace/
 
 # 対応AIツール
 
-AI Sandbox は作者が **Claude Code** で開発しているため、動作確認も Claude Code で行っています。HostMCP と SandboxMCP は `startup.sh` が自動で登録し、AI への指示は `CLAUDE.md` に書いてあります。ほかの AI ツール（Gemini CLI、Gemini Code Assist、Cursor、Copilot など）の設定ファイルは、メンテナンスを続けられないため含まれていません。
+AI Sandbox は **Claude Code** で開発しているため、動作確認も Claude Code で行っています。HostMCP と SandboxMCP は `startup.sh` が自動で登録し、AI への指示は `CLAUDE.md` に書いてあります。ほかの AI ツール（Gemini CLI、Gemini Code Assist、Cursor、Copilot など）の設定ファイルは、メンテナンスを続けられないため含まれていません。
 
 ほかの AI ツールが使えないわけではありません。ボリュームマウントによるシークレットの隠蔽はファイルシステムのレベルで働くので、コンテナ内でどのツールを動かしても同じように効きます。ただし、セッション開始時の通知を会話に入れる hook は、Claude Code にしか設定していません。ほかのツールには、SandboxMCP が通知（git の状態、応答言語、未申告シークレットの警告など）をサーバーの instructions に直接入れて渡します。それを AI にどう見せるか（切り詰めるかどうかも含めて）はツール次第で、ここでは確かめていません。
 
@@ -523,7 +523,7 @@ A: ソケットを渡すと AI がすべてのコンテナを自由に操作で�
 A: 直接 `docker-compose` コマンドを実行することはできません（Dockerソケットへのアクセスがないため）が、承認済みのホストツールを通じて同等の操作が可能です。`.sandbox/host-tools/` に同梱されている `docker-compose-up.sh`・`docker-compose-down.sh`・`docker-compose-build.sh` のような、人がレビュー・承認したスクリプト経由で制御されたアクセスを提供します。詳細は [HostMCP 設計思想](https://github.com/YujiSuzuki/hostmcp#design-philosophy) を参照してください。
 
 **Q: 別の秘匿情報管理を使えますか？**
-A: はい！HashiCorp VaultやAWS Secrets Manager等と組み合わせられます。本プロジェクトは開発時の保護を担い、本番環境では専用ツールをお使いください。
+A: はい。HashiCorp VaultやAWS Secrets Manager等と組み合わせられます。本プロジェクトは開発時の保護を担い、本番環境では専用ツールをお使いください。
 
 
 
@@ -553,14 +553,6 @@ A: はい！HashiCorp VaultやAWS Secrets Manager等と組み合わせられま�
 ## ライセンス
 
 MIT License - [LICENSE](LICENSE) を参照
-
-
-## コンサルティング / お仕事のご依頼
-
-MCPサーバーのセキュリティおよびAIエージェントのサンドボックス設計に関するコンサルティングを承っています。
-
-- GitHub: https://github.com/YujiSuzuki
-- LinkedIn: https://www.linkedin.com/in/yuji-suzuki-dev
 
 
 ## スポンサー
