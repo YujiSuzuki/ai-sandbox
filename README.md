@@ -190,7 +190,7 @@ Separately from HostMCP, **SandboxMCP** runs inside the container and lets AI au
 > .sandbox/host-setup/init-host-env.sh
 > ```
 > Select `2) 日本語` to switch terminal output to Japanese. It then also asks for a timezone (default: Asia/Tokyo).
-> At the end it also asks whether to install HostMCP, but the default is "no". To install it later, run `.sandbox/host-setup/install-hostmcp.sh`.
+> It also asks whether to install HostMCP and whether to set Claude Code settings (`cleanupPeriodDays` / `attribution`) in `.claude/settings.json`; the default for both is "no". To install HostMCP later, run `.sandbox/host-setup/install-hostmcp.sh`.
 > (Host OS only — the script refuses to run inside the container)
 
 

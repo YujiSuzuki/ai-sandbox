@@ -190,7 +190,7 @@ HostMCP とは別に **SandboxMCP** がコンテナ内で動作し、`.sandbox/`
 > .sandbox/host-setup/init-host-env.sh
 > ```
 > 言語選択で `2) 日本語` を選ぶと、コンテナ内のターミナル出力が日本語になります。続けてタイムゾーン（デフォルト Asia/Tokyo）も確認されます。
-> 最後にHostMCPのインストールも聞かれますが、デフォルトは「いいえ」です。後から入れたい場合は `.sandbox/host-setup/install-hostmcp.sh` を実行してください。
+> 続けてHostMCPのインストールと、`.claude/settings.json` の Claude Code 設定（`cleanupPeriodDays` / `attribution`）も聞かれますが、どちらもデフォルトは「いいえ」です。HostMCPを後から入れたい場合は `.sandbox/host-setup/install-hostmcp.sh` を実行してください。
 > （ホストOS専用 — コンテナ内で実行しようとすると拒否されます）
 
 

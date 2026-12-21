@@ -481,7 +481,7 @@ A specific bash 3.2 pitfall: a bare `$var` immediately followed by a non-ASCII c
 │   │   ├── run-all-tests.sh          # Run all test scripts
 │   │   └── test-*.sh                 # Test scripts
 │   ├── host-setup/            # 🖥️ Host initialization scripts (manual execution only)
-│   │   ├── init-host-env.sh          # Host-side init: language/timezone, env files, host OS info
+│   │   ├── init-host-env.sh          # Host-side init: language/timezone, env files, host OS info, Claude Code settings
 │   │   └── install-hostmcp.sh        # HostMCP install/config/update wizard
 │   ├── host-tools/            # 🖥️ Host-only tool scripts
 │   │   ├── mac-memory.sh             # macOS memory usage check
@@ -557,11 +557,18 @@ See [docs/reference.md](reference.md) → "Running Multiple DevContainers" for d
 
 ### `.claude/settings.json` Merge Behavior
 
+Only `permissions.deny` is merged, and the merge only **adds** rules: nothing already in the workspace file is removed or rewritten (including `allow`, `ask` and every other key).
+
 | State | What happens |
 |-------|--------------|
-| File doesn't exist | Created by merging subproject settings |
-| Exists, no manual changes | Re-merged from subprojects |
-| **Exists with manual changes** | **Not overwritten** |
+| File doesn't exist | Created from every subproject's deny rules |
+| A subproject gained a deny rule since the last run | The new rule is appended to the workspace deny list |
+| You removed a rule from the workspace file | Not put back (it is not new) |
+| A subproject dropped a deny rule | Not removed from the workspace file |
+| A subproject's file is unreadable, missing, or of an unexpected shape for a moment (e.g. switching branches) | Its earlier record is kept, so rules you removed are not re-added when it returns |
+| File can't be edited safely (invalid JSON, wrong type) | Left untouched; retried once it is fixed |
+
+Which rules were already seen is remembered per subproject in `.sandbox/.state/merge-claude-settings.json`. If that record is lost, every subproject rule counts as new again, so rules you had removed come back (more protection, never less). To start over completely, delete the workspace `.claude/settings.json`.
 
 Source files: `<your-project>/.claude/settings.json` from each subproject directory.
 

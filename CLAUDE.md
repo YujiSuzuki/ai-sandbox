@@ -120,7 +120,7 @@ A secure AI development environment demonstrating:
 
 ### `.claude/settings.json`
 
-Controls what AI can read. Auto-merged from subproject settings on startup. If manually changed, preserved (not overwritten). If you get a permission error reading a file, check if it's blocked here.
+On startup, `merge-claude-settings.py` adds the `permissions.deny` rules that are new in each subproject's `.claude/settings.json` to `/workspace/.claude/settings.json`. It only adds: your hand edits to that file are kept, and a rule you removed is not put back. Details: [docs/ai-guide.md → Merge Behavior](docs/ai-guide.md#claudesettingsjson-merge-behavior).
 
 ---
 

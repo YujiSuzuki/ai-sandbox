@@ -101,6 +101,19 @@ trap cleanup EXIT
 # Test Cases / テストケース
 # ========================================
 
+# Where the script remembers which project deny rules it has already seen
+# スクリプトが「取り込み済みの deny ルール」を覚えておく場所
+state_file() {
+    echo "$TEST_WORKSPACE/.sandbox/.state/merge-claude-settings.json"
+}
+
+# Write a project's .claude/settings.json: write_project <dir> <json>
+# プロジェクトの .claude/settings.json を書く: write_project <dir> <json>
+write_project() {
+    mkdir -p "$TEST_WORKSPACE/$1/.claude"
+    echo "$2" > "$TEST_WORKSPACE/$1/.claude/settings.json"
+}
+
 # Test 1: No project settings to merge
 # テスト1: マージするプロジェクト設定がない
 test_no_project_settings() {
@@ -122,168 +135,120 @@ test_no_project_settings() {
     cleanup
 }
 
-# Test 2: Create settings by merging project permissions
-# テスト2: プロジェクトの permissions をマージして設定を作成
+# Test 2: Create settings by merging project deny rules
+# テスト2: プロジェクトの deny ルールをマージして設定を作成
 test_create_by_merge() {
-    info "Test 2: Create settings by merging project permissions"
-    info "テスト2: プロジェクトの permissions をマージして設定を作成"
+    info "Test 2: Create settings by merging project deny rules"
+    info "テスト2: プロジェクトの deny ルールをマージして設定を作成"
 
     setup
 
-    # Create project with settings
-    mkdir -p "$TEST_WORKSPACE/project-a/.claude"
-    cat > "$TEST_WORKSPACE/project-a/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(.env)", "Read(*.key)"]
-  }
-}
-EOF
+    write_project project-a '{"permissions":{"deny":["Read(.env)","Read(*.key)"]}}'
 
-    # Run script
-    output=$("$SCRIPT" 2>&1)
+    "$SCRIPT" > /dev/null 2>&1
 
-    # Check workspace settings created
     if [ -f "$TEST_WORKSPACE/.claude/settings.json" ]; then
         pass "Workspace settings.json created"
     else
         fail "Workspace settings.json not created"
     fi
 
-    # Check backup created
-    if [ -f "$TEST_HOME/.claude-settings-backup.json" ]; then
-        pass "Backup created"
+    if jq -e '.permissions.deny == ["Read(*.key)","Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Deny rules merged (sorted, deduplicated)"
     else
-        fail "Backup not created"
+        fail "Deny rules not merged correctly"
+        cat "$TEST_WORKSPACE/.claude/settings.json" 2>/dev/null
     fi
 
-    # Check content
-    if jq -e '.permissions.deny | length > 0' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
-        pass "Permissions merged correctly"
+    if [ -f "$(state_file)" ] && [ ! -f "$TEST_HOME/.claude-settings-backup.json" ]; then
+        pass "Merged rules recorded in the workspace state file (no backup in HOME)"
     else
-        fail "Permissions not merged"
+        fail "State file missing, or a HOME backup was written"
     fi
 
     cleanup
 }
 
-# Test 3: Re-merge when no manual changes
-# テスト3: 手動変更がない場合は再マージ
-test_remerge_no_changes() {
-    info "Test 3: Re-merge when no manual changes"
-    info "テスト3: 手動変更がない場合は再マージ"
+# Test 3: A rule added to a project later is added to the workspace
+# テスト3: プロジェクトに後から足したルールが、ワークスペースに足される
+test_new_project_rule_is_added() {
+    info "Test 3: A deny rule added to a project later is added to the workspace"
+    info "テスト3: プロジェクトに後から足した deny ルールがワークスペースに足される"
 
     setup
 
-    # Create project with settings
-    mkdir -p "$TEST_WORKSPACE/project-a/.claude"
-    cat > "$TEST_WORKSPACE/project-a/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(.env)"]
-  }
-}
-EOF
-
-    # First run
+    write_project project-a '{"permissions":{"deny":["Read(.env)"]}}'
     "$SCRIPT" > /dev/null 2>&1
 
-    # Add another project
-    mkdir -p "$TEST_WORKSPACE/project-b/.claude"
-    cat > "$TEST_WORKSPACE/project-b/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(*.key)"]
-  }
-}
-EOF
+    write_project project-a '{"permissions":{"deny":["Read(.env)","Read(*.key)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
 
-    # Second run
-    output=$("$SCRIPT" 2>&1)
-
-    if echo "$output" | grep -q "Re-merged\|再マージ"; then
-        pass "Re-merge detected"
+    if jq -e '.permissions.deny == ["Read(.env)","Read(*.key)"]' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "New rule appended after the existing one"
     else
-        fail "Re-merge not detected"
-        echo "Output: $output"
+        fail "New project rule was not appended"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
     fi
 
     cleanup
 }
 
-# Test 4: Skip merge when manual changes detected
-# テスト4: 手動変更が検出された場合はマージをスキップ
-test_skip_on_manual_changes() {
-    info "Test 4: Skip merge when manual changes detected"
-    info "テスト4: 手動変更が検出された場合はマージをスキップ"
+# Test 4: The user's own edits survive, and new project rules still arrive
+# テスト4: ユーザー自身の編集は保たれ、プロジェクトの新しいルールは届き続ける
+test_user_edits_preserved_and_new_rules_still_arrive() {
+    info "Test 4: User edits survive; new project rules still arrive"
+    info "テスト4: ユーザーの編集は保たれ、プロジェクトの新ルールは届き続ける"
 
     setup
 
-    # Create project with settings
-    mkdir -p "$TEST_WORKSPACE/project-a/.claude"
-    cat > "$TEST_WORKSPACE/project-a/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(.env)"]
-  }
-}
-EOF
-
-    # First run
+    write_project project-a '{"permissions":{"deny":["Read(.env)","Read(*.key)"]}}'
     "$SCRIPT" > /dev/null 2>&1
 
-    # Manually modify workspace settings
-    echo '{"permissions":{"deny":["Read(.env)","Read(manual.txt)"]}}' | jq '.' > "$TEST_WORKSPACE/.claude/settings.json"
+    # The user drops one merged rule and adds one of their own
+    # ユーザーが取り込み済みルールを1つ外し、自分のルールを1つ足す
+    jq '.permissions.deny = ["Read(.env)","Read(mine.txt)"]' "$TEST_WORKSPACE/.claude/settings.json" > "$TEST_WORKSPACE/edited.json"
+    mv "$TEST_WORKSPACE/edited.json" "$TEST_WORKSPACE/.claude/settings.json"
 
-    # Second run
+    # The project gains a new rule
+    write_project project-a '{"permissions":{"deny":["Read(.env)","Read(*.key)","Read(*.pem)"]}}'
     output=$("$SCRIPT" 2>&1)
 
-    if echo "$output" | grep -q "Manual changes detected\|手動変更が検出されました"; then
-        pass "Manual changes detected"
+    if jq -e '.permissions.deny == ["Read(.env)","Read(mine.txt)","Read(*.pem)"]' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Own rule kept, dropped rule not re-added, new rule appended"
     else
-        fail "Manual changes not detected"
-        echo "Output: $output"
+        fail "Edits were overwritten, or the new rule did not arrive"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
     fi
 
-    # Check backup removed
-    if [ ! -f "$TEST_HOME/.claude-settings-backup.json" ]; then
-        pass "Backup removed after manual changes"
+    if echo "$output" | grep -qi "manual\|手動"; then
+        fail "Output still talks about manual changes"
+        echo "Output: $output"
     else
-        fail "Backup should be removed"
+        pass "No manual-change handling in the output"
     fi
 
     cleanup
 }
 
-# Test 4b: Under ja_JP locale + quiet verbosity, the "manual changes detected"
-# warning must be fully Japanese -- not an English "Claude settings:" label
-# glued to a Japanese message
-# テスト4b: ja_JPロケール＋quiet詳細度では、「手動変更検出」の警告が完全に
-# 日本語でなければならない -- 英語の "Claude settings:" ラベルに日本語
-# メッセージが接続された状態になってはいけない
-test_manual_changes_ja_locale_not_mixed() {
+# Test 4b: Under ja_JP locale + quiet verbosity, the "cannot merge" warning
+# must be fully Japanese -- not an English label glued to a Japanese message
+# テスト4b: ja_JPロケール＋quiet詳細度では、「マージできない」警告が完全に
+# 日本語でなければならない -- 英語のラベルに日本語メッセージが接続された
+# 状態になってはいけない
+test_invalid_settings_warning_ja_locale_not_mixed() {
     info "Test 4b: ja_JP locale + quiet verbosity warning is not English/Japanese mixed"
     info "テスト4b: ja_JPロケール＋quiet詳細度の警告が英日混在にならない"
 
     setup
 
-    mkdir -p "$TEST_WORKSPACE/project-a/.claude"
-    cat > "$TEST_WORKSPACE/project-a/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(.env)"]
-  }
-}
-EOF
-
-    "$SCRIPT" > /dev/null 2>&1
-
-    echo '{"permissions":{"deny":["Read(.env)","Read(manual.txt)"]}}' | jq '.' > "$TEST_WORKSPACE/.claude/settings.json"
+    write_project project-a '{"permissions":{"deny":["Read(.env)"]}}'
+    mkdir -p "$TEST_WORKSPACE/.claude"
+    printf '{ not json' > "$TEST_WORKSPACE/.claude/settings.json"
 
     local output
     output=$(STARTUP_VERBOSITY=quiet LANG=ja_JP.UTF-8 LC_ALL=ja_JP.UTF-8 "$SCRIPT" 2>&1)
 
-    if echo "$output" | grep -q "手動変更が検出されました"; then
+    if echo "$output" | grep -q "マージをスキップ"; then
         pass "Warning reported in Japanese under ja_JP locale + quiet verbosity"
     else
         fail "Warning should be reported in Japanese under ja_JP locale + quiet verbosity"
@@ -300,36 +265,27 @@ EOF
     cleanup
 }
 
-# Test 5: Skip merge when settings exist without backup
-# テスト5: バックアップなしで設定が存在する場合はマージをスキップ
-test_skip_without_backup() {
-    info "Test 5: Skip merge when settings exist without backup"
-    info "テスト5: バックアップなしで設定が存在する場合はマージをスキップ"
+# Test 5: An existing file with no memory of past merges gets every project
+# rule added, and nothing the user wrote is lost
+# テスト5: 取り込み履歴の無い既存ファイルには、全プロジェクトのルールが足され、
+# ユーザーが書いたものは失われない
+test_existing_file_without_state_gets_union() {
+    info "Test 5: Existing file with no merge history gets the union of rules"
+    info "テスト5: 取り込み履歴の無い既存ファイルには、ルールの和集合が入る"
 
     setup
 
-    # Create project with settings
-    mkdir -p "$TEST_WORKSPACE/project-a/.claude"
-    cat > "$TEST_WORKSPACE/project-a/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(.env)"]
-  }
-}
-EOF
-
-    # Manually create workspace settings (no backup)
+    write_project project-a '{"permissions":{"deny":["Read(.env)"]}}'
     mkdir -p "$TEST_WORKSPACE/.claude"
-    echo '{"permissions":{}}' > "$TEST_WORKSPACE/.claude/settings.json"
+    echo '{"theme":"dark","permissions":{"deny":["Read(mine.txt)"],"ask":["Bash(git push:*)"]}}' > "$TEST_WORKSPACE/.claude/settings.json"
 
-    # Run script
-    output=$("$SCRIPT" 2>&1)
+    "$SCRIPT" > /dev/null 2>&1
 
-    if echo "$output" | grep -q "without backup\|バックアップなしで存在"; then
-        pass "Correctly skipped (no backup)"
+    if jq -e '.permissions.deny == ["Read(mine.txt)","Read(.env)"] and .permissions.ask == ["Bash(git push:*)"] and .theme == "dark"' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Project rule appended; own rule, ask and other keys kept"
     else
-        fail "Should skip when no backup exists"
-        echo "Output: $output"
+        fail "Existing content was lost or the rule was not appended"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
     fi
 
     cleanup
@@ -343,31 +299,11 @@ test_merge_multiple_projects() {
 
     setup
 
-    # Create multiple projects
-    mkdir -p "$TEST_WORKSPACE/project-a/.claude"
-    cat > "$TEST_WORKSPACE/project-a/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(.env)"],
-    "allow": ["Read(*.md)"]
-  }
-}
-EOF
+    write_project project-a '{"permissions":{"deny":["Read(.env)"],"allow":["Read(*.md)"]}}'
+    write_project project-b '{"permissions":{"deny":["Read(*.key)"],"allow":["Read(*.txt)"]}}'
 
-    mkdir -p "$TEST_WORKSPACE/project-b/.claude"
-    cat > "$TEST_WORKSPACE/project-b/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(*.key)"],
-    "allow": ["Read(*.txt)"]
-  }
-}
-EOF
-
-    # Run script
     "$SCRIPT" > /dev/null 2>&1
 
-    # Check merged content has both deny rules
     local deny_count
     deny_count=$(jq '.permissions.deny | length' "$TEST_WORKSPACE/.claude/settings.json" 2>/dev/null || echo "0")
 
@@ -378,28 +314,27 @@ EOF
         cat "$TEST_WORKSPACE/.claude/settings.json"
     fi
 
+    # Only deny is merged: allow rules in subprojects are not carried over
+    # deny のみマージ対象: サブプロジェクトの allow は引き継がない
+    if jq -e '.permissions | has("allow") | not' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "allow rules from projects were not merged"
+    else
+        fail "allow rules from projects must not be merged"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
+    fi
+
     cleanup
 }
 
 # Test 7: Preserve non-permissions keys (e.g. hooks) across re-merge
 # テスト7: 再マージ時に permissions 以外のキー（hooksなど）を保持する
 test_preserve_other_keys_on_remerge() {
-    info "Test 7: Preserve non-permissions keys (e.g. hooks) across re-merge, without disabling future auto-merge"
-    info "テスト7: 再マージ時にpermissions以外のキー（hooksなど）を保持し、以降の自動マージも無効化しない"
+    info "Test 7: Preserve non-permissions keys (e.g. hooks) across re-merge"
+    info "テスト7: 再マージ時にpermissions以外のキー（hooksなど）を保持する"
 
     setup
 
-    # Create project with settings
-    mkdir -p "$TEST_WORKSPACE/project-a/.claude"
-    cat > "$TEST_WORKSPACE/project-a/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(.env)"]
-  }
-}
-EOF
-
-    # First run creates workspace settings + backup (Case 1)
+    write_project project-a '{"permissions":{"deny":["Read(.env)"]}}'
     "$SCRIPT" > /dev/null 2>&1
 
     # Simulate another startup step adding a hooks key after the merge
@@ -409,28 +344,8 @@ EOF
     echo "$merged" | jq '.' > "$TEST_WORKSPACE/.claude/settings.json"
 
     # Add a second project so a real re-merge has something new to pull in
-    mkdir -p "$TEST_WORKSPACE/project-b/.claude"
-    cat > "$TEST_WORKSPACE/project-b/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(*.key)"]
-  }
-}
-EOF
-
-    # Second run: the file now differs from the backup only because of the
-    # added hooks key (permissions themselves are untouched). This must
-    # still be treated as a safe re-merge (Case 2), not "manual changes"
-    # (Case 3) -- otherwise a hook-setup step would permanently disable
-    # this workspace's permission auto-merge as a side effect.
-    output=$("$SCRIPT" 2>&1)
-
-    if echo "$output" | grep -q "Manual changes detected\|手動変更が検出されました"; then
-        fail "hooks-only diff was misdetected as a manual change (auto-merge would be disabled)"
-        echo "Output: $output"
-    else
-        pass "hooks-only diff did not trigger manual-change detection"
-    fi
+    write_project project-b '{"permissions":{"deny":["Read(*.key)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
 
     if jq -e '.hooks.UserPromptSubmit' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
         pass "hooks key preserved across re-merge"
@@ -440,9 +355,9 @@ EOF
     fi
 
     if jq -e '.permissions.deny | index("Read(*.key)")' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
-        pass "project-b's permissions were merged in on top of the hooks key"
+        pass "project-b's rules were merged in on top of the hooks key"
     else
-        fail "project-b's permissions were not merged (auto-merge silently stopped working)"
+        fail "project-b's rules were not merged"
         cat "$TEST_WORKSPACE/.claude/settings.json"
     fi
 
@@ -460,16 +375,8 @@ test_merge_deeply_nested_project() {
     # e.g. a repo checked out under a subdirectory, with a project
     # added/migrated into it afterwards (matches real ai-sandbox-demo layout:
     # <workspace>/mainte/ai-sandbox-demo/demo-apps-ios/.claude/settings.json)
-    mkdir -p "$TEST_WORKSPACE/group/project-c/.claude"
-    cat > "$TEST_WORKSPACE/group/project-c/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(*.mobileprovision)"]
-  }
-}
-EOF
+    write_project group/project-c '{"permissions":{"deny":["Read(*.mobileprovision)"]}}'
 
-    # Run script
     "$SCRIPT" > /dev/null 2>&1
 
     if jq -e '.permissions.deny | index("Read(*.mobileprovision)")' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
@@ -482,58 +389,366 @@ EOF
     cleanup
 }
 
-# Test 9: A permissions key that becomes empty across a re-merge is cleared,
-# not left stuck at its last non-empty value
-# テスト9: 再マージで空になったpermissionsキーは、最後の値のまま残らず削除される
-test_stale_key_cleared_on_remerge() {
-    info "Test 9: Stale permission key cleared on re-merge (not left stuck)"
-    info "テスト9: 再マージで空になったキーは削除される（値が残り続けない）"
+# Test 9: allow is not merged, and an allow already in the workspace file is
+# left alone by a re-merge (only deny is owned by the merge)
+# テスト9: allow はマージしない。ワークスペース側に既にある allow は
+# 再マージで触らない（マージが管理するのは deny のみ）
+test_allow_not_merged_and_existing_allow_untouched() {
+    info "Test 9: allow is not merged; an existing workspace allow survives a re-merge"
+    info "テスト9: allow はマージせず、ワークスペース側の既存 allow は再マージ後も残る"
 
     setup
 
-    mkdir -p "$TEST_WORKSPACE/project-a/.claude"
-    cat > "$TEST_WORKSPACE/project-a/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "deny": ["Read(.env)"]
-  }
-}
-EOF
+    write_project project-a '{"permissions":{"deny":["Read(.env)"],"allow":["Read(*.md)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
 
-    # First run creates workspace settings with deny populated
+    if jq -e '(.permissions.deny | index("Read(.env)")) and (.permissions | has("allow") | not)' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "deny merged, project allow ignored on first run"
+    else
+        fail "first run should merge deny only"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
+    fi
+
+    # The user adds a workspace-level allow
+    # ユーザーがワークスペース側に allow を足す
+    jq '.permissions.allow = ["Bash(ls)"]' "$TEST_WORKSPACE/.claude/settings.json" > "$TEST_WORKSPACE/edited.json"
+    mv "$TEST_WORKSPACE/edited.json" "$TEST_WORKSPACE/.claude/settings.json"
+
+    # project-a gains a deny rule; the next run merges it
+    write_project project-a '{"permissions":{"deny":["Read(.env)","Read(*.key)"],"allow":["Read(*.md)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
+
+    if jq -e '(.permissions.deny == ["Read(.env)","Read(*.key)"]) and (.permissions.allow == ["Bash(ls)"])' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "deny rule added, existing workspace allow left untouched"
+    else
+        fail "re-merge should add the deny rule and leave the workspace allow alone"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
+    fi
+
+    cleanup
+}
+
+# Test 11: a file without a permissions key (e.g. created by init-host-env.sh
+# with only cleanupPeriodDays/attribution) gets the project deny rules, keeps
+# its other keys, and keeps receiving new rules afterwards
+# テスト11: permissions キーが無いファイル（例: init-host-env.sh が
+# cleanupPeriodDays/attribution だけで作成したもの）にも deny ルールが入り、
+# 他のキーは保持され、以降も新しいルールが届く
+test_settings_without_permissions_key_gets_deny() {
+    info "Test 11: Settings without a permissions key get the deny rules and keep their other keys"
+    info "テスト11: permissions キーが無い設定にも deny ルールが入り、他のキーは保たれる"
+
+    setup
+
+    write_project project-a '{"permissions":{"deny":["Read(.env)"]}}'
+    mkdir -p "$TEST_WORKSPACE/.claude"
+    echo '{"cleanupPeriodDays":90,"attribution":{"commit":"","pr":""}}' > "$TEST_WORKSPACE/.claude/settings.json"
+
     "$SCRIPT" > /dev/null 2>&1
 
     if jq -e '.permissions.deny | index("Read(.env)")' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
-        pass "deny populated after first run"
+        pass "Project rules merged into the existing file"
     else
-        fail "deny should be populated after first run"
+        fail "deny rules were not merged"
         cat "$TEST_WORKSPACE/.claude/settings.json"
     fi
 
-    # project-a drops its deny pattern and adds an allow pattern instead
-    cat > "$TEST_WORKSPACE/project-a/.claude/settings.json" << 'EOF'
-{
-  "permissions": {
-    "allow": ["Read(*.md)"]
-  }
-}
-EOF
+    if jq -e '.cleanupPeriodDays == 90 and .attribution == {"commit":"","pr":""}' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Existing keys (cleanupPeriodDays, attribution) preserved"
+    else
+        fail "Existing keys were lost"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
+    fi
 
-    # Second run: re-merge (workspace permissions still match the backup,
-    # since only the subproject file changed)
+    write_project project-b '{"permissions":{"deny":["Read(*.key)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
+    if jq -e '.permissions.deny | index("Read(*.key)")' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Subsequent run merges rules of a new project"
+    else
+        fail "Merge stopped working after the first run"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
+    fi
+
+    cleanup
+}
+
+# Test 12: nothing to merge -> file untouched, no state file
+# テスト12: マージ対象が無ければ、ファイルを変更せず状態ファイルも作らない
+test_noop_when_nothing_to_merge() {
+    info "Test 12: Settings are left untouched when no project has deny rules"
+    info "テスト12: どのプロジェクトにも deny が無ければ設定を変更しない"
+
+    setup
+
+    mkdir -p "$TEST_WORKSPACE/.claude"
+    printf '{"cleanupPeriodDays":90}' > "$TEST_WORKSPACE/.claude/settings.json"
+    cp "$TEST_WORKSPACE/.claude/settings.json" "$TEST_WORKSPACE/before.json"
+
     "$SCRIPT" > /dev/null 2>&1
 
-    if jq -e '.permissions.deny' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
-        fail "deny key should have been cleared once project-a dropped it (stuck at stale value)"
-        cat "$TEST_WORKSPACE/.claude/settings.json"
+    if cmp -s "$TEST_WORKSPACE/.claude/settings.json" "$TEST_WORKSPACE/before.json" && [ ! -f "$(state_file)" ]; then
+        pass "File untouched and no state file created"
     else
-        pass "stale deny key was cleared after re-merge"
+        fail "File changed or state file created unexpectedly"
     fi
 
-    if jq -e '.permissions.allow | index("Read(*.md)")' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
-        pass "allow key correctly picked up the new pattern"
+    cleanup
+}
+
+# Test 13: unparsable settings are skipped, not overwritten
+# テスト13: パースできない設定は、スキップして上書きしない
+test_unparsable_settings_skipped() {
+    info "Test 13: Unparsable settings are skipped, not overwritten"
+    info "テスト13: パースできない設定はスキップし、上書きしない"
+
+    setup
+
+    write_project project-a '{"permissions":{"deny":["Read(.env)"]}}'
+    mkdir -p "$TEST_WORKSPACE/.claude"
+    printf '{ not json' > "$TEST_WORKSPACE/.claude/settings.json"
+
+    "$SCRIPT" > /dev/null 2>&1
+
+    if [ "$(cat "$TEST_WORKSPACE/.claude/settings.json")" = "{ not json" ]; then
+        pass "Unparsable file left as is"
     else
-        fail "allow key should have the new pattern"
+        fail "Unparsable file was modified"
+    fi
+
+    if [ ! -f "$(state_file)" ]; then
+        pass "Nothing recorded as merged, so the rules are retried once the file is fixed"
+    else
+        fail "State was recorded although the merge was skipped"
+    fi
+
+    cleanup
+}
+
+# Test 14: a rule the user removed from the workspace file stays removed
+# テスト14: ユーザーがワークスペース側から外したルールは、外れたままになる
+test_removed_rule_stays_removed() {
+    info "Test 14: A rule the user removed stays removed across runs"
+    info "テスト14: ユーザーが外したルールは、何度実行しても外れたまま"
+
+    setup
+
+    write_project project-a '{"permissions":{"deny":["Read(.env)","Read(*.key)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
+
+    jq '.permissions.deny = ["Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > "$TEST_WORKSPACE/edited.json"
+    mv "$TEST_WORKSPACE/edited.json" "$TEST_WORKSPACE/.claude/settings.json"
+
+    "$SCRIPT" > /dev/null 2>&1
+    "$SCRIPT" > /dev/null 2>&1
+    "$SCRIPT" > /dev/null 2>&1
+
+    if jq -e '.permissions.deny == ["Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Removed rule was not re-added"
+    else
+        fail "Removed rule came back"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
+    fi
+
+    cleanup
+}
+
+# Test 15: deleting the settings file resets everything: all project rules
+# come back (the documented way to start over)
+# テスト15: 設定ファイルを削除すると全てがリセットされ、全プロジェクトの
+# ルールが戻る（やり直しの案内手順）
+test_deleting_settings_restores_all_rules() {
+    info "Test 15: Deleting the settings file brings every project rule back"
+    info "テスト15: 設定ファイルを削除すると、全プロジェクトのルールが戻る"
+
+    setup
+
+    write_project project-a '{"permissions":{"deny":["Read(.env)","Read(*.key)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
+
+    jq '.permissions.deny = ["Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > "$TEST_WORKSPACE/edited.json"
+    mv "$TEST_WORKSPACE/edited.json" "$TEST_WORKSPACE/.claude/settings.json"
+    "$SCRIPT" > /dev/null 2>&1
+
+    rm -f "$TEST_WORKSPACE/.claude/settings.json"
+    "$SCRIPT" > /dev/null 2>&1
+
+    if jq -e '.permissions.deny == ["Read(*.key)","Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Settings re-created with every project rule"
+    else
+        fail "Deleting the settings file did not restore every rule"
+        cat "$TEST_WORKSPACE/.claude/settings.json" 2>/dev/null
+    fi
+
+    cleanup
+}
+
+# Test 16: a binary (non-UTF-8) settings file must not crash
+# テスト16: バイナリ（UTF-8 でない）の設定ファイルでも落ちない
+test_binary_settings_does_not_crash() {
+    info "Test 16: Binary settings file does not crash"
+    info "テスト16: バイナリの設定ファイルでクラッシュしない"
+
+    setup
+
+    write_project project-a '{"permissions":{"deny":["Read(.env)"]}}'
+    mkdir -p "$TEST_WORKSPACE/.claude"
+    printf '\xff\xfe\x00' > "$TEST_WORKSPACE/.claude/settings.json"
+
+    output=$("$SCRIPT" 2>&1) && rc=0 || rc=$?
+
+    if [ "$rc" -eq 0 ] && ! echo "$output" | grep -q "Traceback"; then
+        pass "No traceback; skipped like any other unreadable file"
+    else
+        fail "Crashed on binary settings file (rc=$rc)"
+        echo "$output" | tail -3
+    fi
+
+    cleanup
+}
+
+# Test 17: a rule removed from a project is NOT removed from the workspace
+# (the merge only ever adds)
+# テスト17: プロジェクトから消えたルールは、ワークスペースからは消さない
+# （マージは足すだけ）
+test_rule_removed_from_project_is_kept() {
+    info "Test 17: A rule removed from a project stays in the workspace"
+    info "テスト17: プロジェクトから消えたルールは、ワークスペースに残る"
+
+    setup
+
+    write_project project-a '{"permissions":{"deny":["Read(.env)","Read(*.key)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
+
+    write_project project-a '{"permissions":{"deny":["Read(.env)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
+
+    if jq -e '.permissions.deny == ["Read(*.key)","Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Rule dropped by the project is still in the workspace"
+    else
+        fail "Merge removed a rule from the workspace"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
+    fi
+
+    cleanup
+}
+
+# Test 18: if the record of already-merged rules is lost, the rules a user
+# removed come back (the safe direction: more protection, never less)
+# テスト18: 取り込み済みの記録が失われると、ユーザーが外したルールが戻る
+# （安全側: 保護が増える方向で、減ることは無い）
+test_lost_state_re_adds_rules() {
+    info "Test 18: With the merge record lost, removed rules come back"
+    info "テスト18: 取り込み記録が失われると、外したルールが戻る"
+
+    setup
+
+    write_project project-a '{"permissions":{"deny":["Read(.env)","Read(*.key)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
+
+    jq '.permissions.deny = ["Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > "$TEST_WORKSPACE/edited.json"
+    mv "$TEST_WORKSPACE/edited.json" "$TEST_WORKSPACE/.claude/settings.json"
+    rm -f "$(state_file)"
+
+    "$SCRIPT" > /dev/null 2>&1
+
+    if jq -e '.permissions.deny == ["Read(.env)","Read(*.key)"]' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Removed rule re-added once the record was lost"
+    else
+        fail "Rules were not re-added after the record was lost"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
+    fi
+
+    cleanup
+}
+
+# Test 19: a permissions/deny of the wrong type is left alone, not crashed on
+# or overwritten
+# テスト19: permissions / deny の型が想定外のファイルは、落ちず上書きもしない
+test_wrong_typed_permissions_skipped() {
+    info "Test 19: A permissions/deny of the wrong type is skipped"
+    info "テスト19: permissions / deny の型が想定外なら、スキップする"
+
+    setup
+
+    write_project project-a '{"permissions":{"deny":["Read(.env)"]}}'
+    mkdir -p "$TEST_WORKSPACE/.claude"
+
+    local content output rc
+    for content in '{"permissions":"nope"}' '{"permissions":{"deny":"nope"}}' '[1,2]'; do
+        printf '%s' "$content" > "$TEST_WORKSPACE/.claude/settings.json"
+        output=$("$SCRIPT" 2>&1) && rc=0 || rc=$?
+        if [ "$rc" -eq 0 ] && ! echo "$output" | grep -q "Traceback" \
+            && [ "$(cat "$TEST_WORKSPACE/.claude/settings.json")" = "$content" ]; then
+            pass "Left as is: $content"
+        else
+            fail "Crashed or modified: $content (rc=$rc)"
+            echo "$output" | tail -3
+        fi
+    done
+
+    cleanup
+}
+
+# Test 20: a project whose settings.json is briefly unreadable, missing, or of
+# an unexpected shape
+# (e.g. while switching branches) keeps its record, so a rule the user removed
+# from the workspace is not re-added when the project comes back
+# テスト20: プロジェクトの settings.json が一時的に読めない・無い・形が想定外の
+# 場合（ブランチ切替中など）も、そのプロジェクトの記録は保たれ、戻ってきても、ユーザーが
+# workspace から外したルールは再び追加されない
+test_unreadable_project_keeps_its_record() {
+    info "Test 20: A briefly unreadable, missing or wrong-shaped project keeps its record"
+    info "テスト20: 一時的に読めない・無い・形が想定外のプロジェクトも記録が保たれる"
+
+    setup
+
+    write_project project-a '{"permissions":{"deny":["Read(.env)","Read(*.key)"]}}'
+    "$SCRIPT" > /dev/null 2>&1
+
+    jq '.permissions.deny = ["Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > "$TEST_WORKSPACE/edited.json"
+    mv "$TEST_WORKSPACE/edited.json" "$TEST_WORKSPACE/.claude/settings.json"
+
+    cp "$TEST_WORKSPACE/project-a/.claude/settings.json" "$TEST_WORKSPACE/project-a.bak"
+
+    # (a) the project file turns invalid for one run
+    # (a) プロジェクトのファイルが1回だけ不正になる
+    echo '{ broken' > "$TEST_WORKSPACE/project-a/.claude/settings.json"
+    "$SCRIPT" > /dev/null 2>&1
+    cp "$TEST_WORKSPACE/project-a.bak" "$TEST_WORKSPACE/project-a/.claude/settings.json"
+    "$SCRIPT" > /dev/null 2>&1
+
+    if jq -e '.permissions.deny == ["Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Removed rule stayed removed after the project file was briefly invalid"
+    else
+        fail "Removed rule came back after the project file was briefly invalid"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
+    fi
+
+    # (b) the project file is missing for one run
+    # (b) プロジェクトのファイルが1回だけ無くなる
+    rm -f "$TEST_WORKSPACE/project-a/.claude/settings.json"
+    "$SCRIPT" > /dev/null 2>&1
+    cp "$TEST_WORKSPACE/project-a.bak" "$TEST_WORKSPACE/project-a/.claude/settings.json"
+    "$SCRIPT" > /dev/null 2>&1
+
+    if jq -e '.permissions.deny == ["Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Removed rule stayed removed after the project file was briefly missing"
+    else
+        fail "Removed rule came back after the project file was briefly missing"
+        cat "$TEST_WORKSPACE/.claude/settings.json"
+    fi
+
+    # (c) the project file parses but has the wrong shape ("deny" not a list)
+    # (c) プロジェクトのファイルは読めるが形が違う（"deny" が配列でない）
+    echo '{"permissions":{"deny":"oops"}}' > "$TEST_WORKSPACE/project-a/.claude/settings.json"
+    "$SCRIPT" > /dev/null 2>&1
+    cp "$TEST_WORKSPACE/project-a.bak" "$TEST_WORKSPACE/project-a/.claude/settings.json"
+    "$SCRIPT" > /dev/null 2>&1
+
+    if jq -e '.permissions.deny == ["Read(.env)"]' "$TEST_WORKSPACE/.claude/settings.json" > /dev/null 2>&1; then
+        pass "Removed rule stayed removed after the project file briefly had the wrong shape"
+    else
+        fail "Removed rule came back after the project file briefly had the wrong shape"
         cat "$TEST_WORKSPACE/.claude/settings.json"
     fi
 
@@ -553,14 +768,24 @@ echo ""
 
 test_no_project_settings
 test_create_by_merge
-test_remerge_no_changes
-test_skip_on_manual_changes
-test_manual_changes_ja_locale_not_mixed
-test_skip_without_backup
+test_new_project_rule_is_added
+test_user_edits_preserved_and_new_rules_still_arrive
+test_invalid_settings_warning_ja_locale_not_mixed
+test_existing_file_without_state_gets_union
 test_merge_multiple_projects
 test_preserve_other_keys_on_remerge
 test_merge_deeply_nested_project
-test_stale_key_cleared_on_remerge
+test_allow_not_merged_and_existing_allow_untouched
+test_settings_without_permissions_key_gets_deny
+test_noop_when_nothing_to_merge
+test_unparsable_settings_skipped
+test_removed_rule_stays_removed
+test_deleting_settings_restores_all_rules
+test_binary_settings_does_not_crash
+test_rule_removed_from_project_is_kept
+test_lost_state_re_adds_rules
+test_wrong_typed_permissions_skipped
+test_unreadable_project_keeps_its_record
 
 echo ""
 echo "=========================================="

@@ -2,69 +2,81 @@
 # merge-claude-settings.py
 # Merge .claude/settings.json from subprojects into workspace root
 #
-# Merge logic (4 cases):
-#   1) No workspace settings -> Create by merging all subproject permissions
-#   2) Settings exist, no changes -> Re-merge from subprojects and update backup
-#   3) Settings exist with manual changes -> Disable auto-merge, preserve manual edits
-#   4) Settings exist without backup -> Assume manual creation, skip merge
+# What is merged: only "permissions.deny". The merge only ever ADDS rules to
+# the workspace file; it never removes or rewrites anything already there
+# (other "permissions" keys such as allow/ask, and every other top-level key,
+# are left as they are).
 #
-# Two intentional deviations from the bash original:
-# - jq is no longer required. The bash original's merge_permissions() shelled
-#   out to jq for every JSON read/merge/write; this port uses Python's
-#   stdlib json module for the same operations, so the "jq missing -> warn
-#   and skip" branch is gone entirely (matches the precedent set by
-#   triage-undeclared-secrets.py's own jq removal).
-# - Case 2's re-merge FIXES a bash bug rather than preserving it: jq's `*`
-#   operator only overwrote permissions keys that the freshly recomputed
-#   merge actually produced (non-empty "deny"/"allow"), so a key that went
-#   from populated to empty across a re-merge was never deleted -- it stuck
-#   at its last non-empty value until some future merge happened to
-#   overwrite it with something non-empty again. _merge_onto() below
-#   explicitly clears a key that the fresh recompute no longer produces,
-#   instead of leaving it untouched.
+# On every run:
+#   - Each subproject's deny rules are compared with what the previous run
+#     saw (kept per project in .sandbox/.state/merge-claude-settings.json).
+#     Rules that are NEW since then are appended to the workspace deny list,
+#     unless it already has them.
+#   - A rule the user removed from the workspace file is not new, so it is not
+#     put back. A rule that disappeared from a project is not removed from the
+#     workspace either.
+#   - No workspace settings file: it is created from every project's deny
+#     rules, ignoring the record. Deleting the file is how to start over.
+#   - A workspace file that cannot be edited safely (invalid JSON, not UTF-8,
+#     or "permissions"/"deny" of an unexpected type) is left untouched and
+#     nothing is recorded, so the same rules are retried once it is fixed.
+#   - A project whose settings.json is unreadable, missing, or of an unexpected
+#     shape for a moment (e.g. while switching branches) keeps its earlier
+#     record, so rules the user removed are not re-added when it comes back.
+#   - If the record is lost, every project rule counts as new again and any
+#     rule the user had removed comes back: more protection, never less.
 #
-# Also note: this script resolves ITS OWN workspace root via $WORKSPACE_ROOT
-# (matching the bash original), which is a different env var from the
-# $WORKSPACE that _python_common.py's load_startup_config() reads for
-# startup.conf/STARTUP_VERBOSITY. That split exists in the bash original too
-# (_startup_common.sh hardcodes $WORKSPACE for its own config path,
-# independent of this script's $WORKSPACE_ROOT) and is preserved as-is.
+# Why allow is not merged: this merge exists to carry secret-hiding deny rules
+# up to the workspace. Merging allow would also spread one project's approvals
+# to every other project.
+#
+# Also note: this script resolves ITS OWN workspace root via $WORKSPACE_ROOT,
+# which is a different env var from the $WORKSPACE that _python_common.py's
+# load_startup_config() reads for startup.conf/STARTUP_VERBOSITY.
+# _startup_common.sh likewise fixes its own config path via $WORKSPACE,
+# independent of this script's $WORKSPACE_ROOT.
 # ---
 # サブプロジェクトの .claude/settings.json を workspace 直下にマージ
 #
-# マージロジック（4パターン）:
-#   1) workspace の設定なし -> 全サブプロジェクトの permissions をマージして作成
-#   2) 設定あり、変更なし -> サブプロジェクトから再マージしてバックアップ更新
-#   3) 設定あり、手動変更あり -> 自動マージを無効化し、手動編集を保護
-#   4) 設定あり、バックアップなし -> 手動作成とみなしマージをスキップ
+# マージする対象: "permissions.deny" のみ。マージは workspace 側のファイルに
+# ルールを足すだけで、既にある内容を削除したり書き換えたりしない
+# （"permissions" 配下のallow/askなど他のキーも、他のトップレベルキーも、
+# そのまま残す）。
 #
-# bash版からの意図的な差分が2つある:
-# - jq が不要になった。bash版の merge_permissions() はJSONの読み込み・マージ・
-#   書き込みのたびに jq を呼んでいたが、この移植ではPython標準ライブラリの
-#   json モジュールで同じ処理を行うため、「jq が無ければ警告してスキップ」の
-#   分岐は丸ごと無くなっている（triage-undeclared-secrets.py で既に行った
-#   jq依存の除去と同じ方針）。
-# - ケース2の再マージは、bashのバグをそのまま再現せず修正している: jqの `*`
-#   演算子は、新たに計算し直したマージ結果に実際に含まれるキー（空でない
-#   "deny"/"allow"）だけを上書きしていたため、あるキーが「値あり」から「空」に
-#   変わっても削除されず、次に空でない値で上書きされるまで最後の値のまま
-#   残り続けていた。下記の _merge_onto() は、新たな計算結果に含まれなくなった
-#   キーを明示的に削除するようにしている。
+# 毎回の実行:
+#   - 各サブプロジェクトの deny ルールを、前回の実行で見た内容
+#     （プロジェクトごとに .sandbox/.state/merge-claude-settings.json に保存）と
+#     比べる。前回から新しく増えたルールを、workspace の deny に足す
+#     （既にあれば足さない）。
+#   - ユーザーが workspace 側から外したルールは「新しい」ものではないので、
+#     戻さない。プロジェクトから消えたルールも、workspace からは消さない。
+#   - workspace の設定ファイルが無い場合: 記録を無視して、全プロジェクトの
+#     deny ルールから作成する。ファイルを削除すれば、やり直せる。
+#   - 安全に編集できない workspace のファイル（不正なJSON、UTF-8でない、
+#     "permissions"/"deny" の型が想定外）は変更せず、何も記録しない。
+#     直した後に同じルールをもう一度試せる。
+#   - settings.json が一時的に読めない・無い・形が想定外のプロジェクト
+#     （例: ブランチ切替中）は、以前の記録を保つので、戻ってきても、ユーザーが
+#     外したルールは再び追加されない。
+#   - 記録が失われた場合、全プロジェクトのルールが再び「新しい」扱いになり、
+#     ユーザーが外したルールも戻る。保護が増える方向で、減ることは無い。
 #
-# なお、このスクリプト自身のworkspace rootは $WORKSPACE_ROOT で解決する
-# （bash版と同じ）。これは _python_common.py の load_startup_config() が
-# startup.conf/STARTUP_VERBOSITY のために読む $WORKSPACE とは別の環境変数
-# である。この使い分けはbash版にも元々存在し（_startup_common.sh は
-# このスクリプトの $WORKSPACE_ROOT とは独立に、自身の設定パスを常に
-# $WORKSPACE で決めている）、そのまま維持している。
+# allow をマージしない理由: このマージの目的は、秘密を隠す deny ルールを
+# workspace に引き上げることである。allow をマージすると、あるプロジェクトの
+# 許可が他の全プロジェクトにも及んでしまう。
+#
+# なお、このスクリプト自身のworkspace rootは $WORKSPACE_ROOT で解決する。
+# これは _python_common.py の load_startup_config() が
+# startup.conf/STARTUP_VERBOSITY のために読む $WORKSPACE とは別の環境変数である。
+# _startup_common.sh も、このスクリプトの $WORKSPACE_ROOT とは独立に、
+# 自身の設定パスを $WORKSPACE で決めている。
 
 import json
 import os
-import shutil
 import sys
 from pathlib import Path
 
-from _python_common import is_quiet, is_verbose, load_startup_config, print_default, print_detail, print_warning
+from _python_common import is_verbose, load_startup_config, print_default, print_detail, print_warning
 
 _PRUNE_DIR_NAMES = {
     "node_modules", ".git", "vendor", "Pods", "dist", "build",
@@ -82,38 +94,24 @@ def get_messages(lang_ja: bool) -> dict:
         return {
             "NO_SETTINGS": "workspace の .claude/settings.json が見つかりません。",
             "NO_PROJECT": "マージするプロジェクト設定がありません。",
-            "CREATED": "プロジェクトの permissions をマージして workspace 設定を作成しました。",
-            "BACKUP": "  バックアップ保存先:",
-            "NO_BACKUP": "workspace の .claude/settings.json がバックアップなしで存在します。",
-            "SKIP_MERGE": "手動作成とみなし、マージをスキップします。",
-            "REMERGED": "プロジェクトの permissions を再マージしました（手動変更なし）。",
-            "CHANGES_DETECTED": "workspace の .claude/settings.json に手動変更が検出されました",
-            "FOUND_IN": "以下のプロジェクトに設定があります：",
-            "MERGE_MANUALLY": "必要に応じて手動でマージしてください。",
-            "PRESERVED": "手動変更を保護するため、自動マージを無効にしました。",
-            "REENABLE": "自動マージを再開するには: {path} を削除してコンテナを再起動してください。",
+            "CREATED": "プロジェクトの deny ルールをマージして workspace 設定を作成しました。",
+            "ADDED": "プロジェクトの新しい deny ルールを %d 件、workspace 設定に追加しました。",
+            "UP_TO_DATE": "新しく追加する deny ルールはありません。",
+            "INVALID": "workspace の .claude/settings.json を安全に編集できない形式のため、マージをスキップします（ファイルは変更していません）。",
             "SUMMARY_CREATED": "✓ Claude 設定: 作成しました（%d 件のソース）",
-            "SUMMARY_MANUAL": "✓ Claude 設定: 手動変更のためマージをスキップ",
-            "SUMMARY_MERGED": "✓ Claude 設定: マージしました（%d 件のソース）",
-            "SUMMARY_CHANGES_DETECTED": "Claude 設定: workspace の .claude/settings.json に手動変更が検出されました",
+            "SUMMARY_MERGED": "✓ Claude 設定: 新しい deny を %d 件追加しました",
+            "SUMMARY_UP_TO_DATE": "✓ Claude 設定: 追加するルールはありません",
         }
     return {
         "NO_SETTINGS": "No workspace .claude/settings.json found.",
         "NO_PROJECT": "No project settings to merge.",
-        "CREATED": "Created workspace settings by merging project permissions.",
-        "BACKUP": "  Backup saved to:",
-        "NO_BACKUP": "Workspace .claude/settings.json exists without backup.",
-        "SKIP_MERGE": "Assuming manually created. Skipping merge.",
-        "REMERGED": "Re-merged project permissions (no manual changes detected).",
-        "CHANGES_DETECTED": "Manual changes detected in workspace .claude/settings.json",
-        "FOUND_IN": "Project settings found in:",
-        "MERGE_MANUALLY": "Please merge manually if needed.",
-        "PRESERVED": "Your manual changes are preserved. Auto-merge has been disabled to avoid overwriting them.",
-        "REENABLE": "To re-enable auto-merge: delete {path} and restart the container.",
+        "CREATED": "Created workspace settings by merging project deny rules.",
+        "ADDED": "Added %d new deny rule(s) from project settings to the workspace settings.",
+        "UP_TO_DATE": "No new deny rules to add.",
+        "INVALID": "Workspace .claude/settings.json is not in a form that can be edited safely; skipping the merge (the file was not changed).",
         "SUMMARY_CREATED": "✓ Claude settings: created (%d sources)",
-        "SUMMARY_MANUAL": "✓ Claude settings: manual (skip merge)",
-        "SUMMARY_MERGED": "✓ Claude settings: merged (%d sources)",
-        "SUMMARY_CHANGES_DETECTED": "Claude settings: Manual changes detected in workspace .claude/settings.json",
+        "SUMMARY_MERGED": "✓ Claude settings: added %d new deny rule(s)",
+        "SUMMARY_UP_TO_DATE": "✓ Claude settings: nothing new to add",
     }
 
 
@@ -156,46 +154,89 @@ def find_project_settings(workspace_root: Path) -> list:
     return sorted(results, key=str)
 
 
-def merge_permissions(workspace_root: Path):
-    """Scans every subproject settings.json and returns the merged
-    permissions dict (only "deny"/"allow" keys present when non-empty,
-    values sorted+deduplicated to match jq's `unique`), or None if there's
-    nothing to merge (no project settings found, or none had any usable
-    permissions).
+_STATE_REL = Path(".sandbox") / ".state" / "merge-claude-settings.json"
 
-    全サブプロジェクトの settings.json を走査し、マージ済みpermissions辞書
-    （"deny"/"allow" は非空の場合のみ含む。値はjqの`unique`に合わせて
-    ソート+重複排除）を返す。マージ対象が無ければ（プロジェクト設定が
-    見つからない、またはどれも使えるpermissionsを持たない）None を返す。
+
+def _state_path(workspace_root: Path) -> Path:
+    return workspace_root / _STATE_REL
+
+
+def collect_project_deny(workspace_root: Path) -> dict:
+    """Returns {project settings path relative to workspace_root: sorted,
+    deduplicated deny rules} for every subproject settings.json that parses.
+    A file that cannot be read or parsed, or whose "permissions"/"deny" has an
+    unexpected type, is left out, so it is neither merged nor recorded as seen
+    this time (its earlier record is kept). A file with no "deny" at all counts
+    as having no rules.
+
+    ワークスペースからの相対パスをキーに、各サブプロジェクト settings.json の
+    deny ルール（ソート+重複排除）を返す。読み込み・パースできないファイルと、
+    "permissions"/"deny" の型が想定外のファイルは含めないので、今回はマージも
+    記録もされない（以前の記録は残る）。"deny" が無いファイルは、ルール無しとして扱う。
     """
-    project_settings = find_project_settings(workspace_root)
-    if not project_settings:
-        return None
-
-    deny = set()
-    allow = set()
-    for settings_file in project_settings:
+    result = {}
+    for settings_file in find_project_settings(workspace_root):
         try:
             data = json.loads(settings_file.read_text())
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
             continue
-        perms = data.get("permissions") if isinstance(data, dict) else None
-        if not isinstance(perms, dict) or not perms:
+        if not isinstance(data, dict):
             continue
-        new_deny = perms.get("deny")
-        if isinstance(new_deny, list):
-            deny.update(str(item) for item in new_deny)
-        new_allow = perms.get("allow")
-        if isinstance(new_allow, list):
-            allow.update(str(item) for item in new_allow)
+        perms = data.get("permissions", {})
+        if not isinstance(perms, dict):
+            continue
+        deny = perms.get("deny", [])
+        if not isinstance(deny, list):
+            continue
+        rules = sorted({str(item) for item in deny})
+        result[settings_file.relative_to(workspace_root).as_posix()] = rules
+    return result
 
-    permissions = {}
-    if deny:
-        permissions["deny"] = sorted(deny)
-    if allow:
-        permissions["allow"] = sorted(allow)
 
-    return permissions if permissions else None
+def load_seen_rules(state_path: Path) -> dict:
+    """Returns {project path: set of deny rules already seen}. A missing or
+    unreadable record counts as "nothing seen yet", so every rule is treated
+    as new (the safe direction: more protection, never less).
+
+    {プロジェクトのパス: 取り込み済みの deny ルールの集合} を返す。記録が無い、
+    または読めない場合は「まだ何も見ていない」扱いで、全ルールが新しい扱いに
+    なる（安全側: 保護が増える方向で、減ることは無い）。
+    """
+    try:
+        data = json.loads(state_path.read_text())
+    except (OSError, ValueError):
+        return {}
+    projects = data.get("projects") if isinstance(data, dict) else None
+    if not isinstance(projects, dict):
+        return {}
+    return {
+        path: {str(rule) for rule in rules}
+        for path, rules in projects.items()
+        if isinstance(rules, list)
+    }
+
+
+def save_seen_rules(state_path: Path, projects: dict) -> None:
+    """Records the deny rules each project has now. Entries of projects that
+    are not in `projects` this time (unreadable, or missing for a moment, e.g.
+    while switching branches) are kept as they were, so the rules the user
+    removed from the workspace are not re-added when the project comes back.
+    The file is rewritten only when the record changes.
+
+    各プロジェクトが今持つ deny ルールを記録する。今回 `projects` に無い
+    プロジェクト（読めない、または一時的に無い。例: ブランチ切替中）の記録は
+    そのまま残すので、プロジェクトが戻ってきても、ユーザーが workspace から
+    外したルールは再び追加されない。記録が変わる場合のみ書き換える。
+    """
+    merged = {path: sorted(rules) for path, rules in load_seen_rules(state_path).items()}
+    merged.update({path: list(rules) for path, rules in projects.items()})
+    record = {"projects": dict(sorted(merged.items()))}
+    try:
+        if json.loads(state_path.read_text()) == record:
+            return
+    except (OSError, ValueError):
+        pass
+    _write_json(state_path, record)
 
 
 def _write_json(path: Path, data: dict) -> None:
@@ -203,30 +244,41 @@ def _write_json(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
-def _merge_onto(existing_permissions: dict, new_permissions: dict) -> dict:
-    """Replaces the "deny"/"allow" leaves with the freshly recomputed
-    values. new_permissions only contains a "deny"/"allow" key when
-    merge_permissions() found at least one non-empty pattern for it this
-    round (it always performs a full scan, so a missing key here is a
-    reliable signal that the recomputed value is empty) -- so a key present
-    in existing_permissions but absent from new_permissions is explicitly
-    cleared, not left stuck at its previous value. Any other key already in
-    existing_permissions passes through untouched.
+def read_workspace_settings(path: Path):
+    """Returns the parsed workspace settings, or None when the file cannot be
+    edited safely: unreadable, not valid JSON (including non-UTF-8), a
+    top-level value that is not an object, or "permissions" / "permissions.deny"
+    of an unexpected type.
 
-    "deny"/"allow" の葉を、新たに計算し直した値で置き換える。new_permissions
-    に "deny"/"allow" キーが存在するのは、merge_permissions() が今回のスキャンで
-    非空のパターンを1つ以上見つけた場合のみ（毎回必ずフルスキャンするため、
-    キーが無いことは「今回の再計算結果が空である」ことの確実なシグナルになる）。
-    そのため existing_permissions にあって new_permissions に無いキーは、
-    以前の値のまま残さず明示的に削除する。それ以外のキーはそのまま通す。
+    workspace の設定をパースして返す。安全に編集できない場合（読めない、不正な
+    JSON（UTF-8でないものを含む）、トップレベルがオブジェクトでない、
+    "permissions" / "permissions.deny" の型が想定外）は None を返す。
     """
-    merged = dict(existing_permissions)
-    for key in ("deny", "allow"):
-        if key in new_permissions:
-            merged[key] = new_permissions[key]
-        else:
-            merged.pop(key, None)
-    return merged
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    perms = data.get("permissions")
+    if perms is not None and not isinstance(perms, dict):
+        return None
+    if isinstance(perms, dict) and "deny" in perms and not isinstance(perms["deny"], list):
+        return None
+    return data
+
+
+def new_rules(projects: dict, seen: dict) -> list:
+    """Deny rules that some project has now but did not have when the record
+    was last saved (sorted, deduplicated).
+
+    いずれかのプロジェクトが今持っていて、前回の記録時には持っていなかった
+    deny ルール（ソート+重複排除）。
+    """
+    added = set()
+    for path, rules in projects.items():
+        added.update(set(rules) - seen.get(path, set()))
+    return sorted(added)
 
 
 def main() -> None:
@@ -238,114 +290,56 @@ def main() -> None:
 
     workspace_root = _workspace_root()
     workspace_settings = workspace_root / ".claude" / "settings.json"
-    home = os.environ.get("HOME") or str(Path.home())
-    backup_file_path = Path(home) / ".claude-settings-backup.json"
+    state_path = _state_path(workspace_root)
+
+    projects = collect_project_deny(workspace_root)
+    all_rules = sorted({rule for rules in projects.values() for rule in rules})
 
     if not workspace_settings.is_file():
-        # Case 1: No workspace settings - create by merging
+        # No workspace file: create it from every project rule, ignoring the
+        # record (deleting the file is how the user starts over).
+        # workspace のファイルが無い: 記録は無視して全プロジェクトのルールから
+        # 作成する（ファイルの削除がやり直しの手順）。
         print_detail(msgs["NO_SETTINGS"], verbosity)
-
-        merged_permissions = merge_permissions(workspace_root)
-        if merged_permissions is None:
+        if not all_rules:
             print_detail(msgs["NO_PROJECT"], verbosity)
             sys.exit(0)
-
-        _write_json(workspace_settings, {"permissions": merged_permissions})
-        shutil.copy(workspace_settings, backup_file_path)
-
-        source_count = len(find_project_settings(workspace_root))
+        _write_json(workspace_settings, {"permissions": {"deny": all_rules}})
+        save_seen_rules(state_path, projects)
         if is_verbose(verbosity):
             print(f"{GREEN}{msgs['CREATED']}{NC}")
-            print(f"{msgs['BACKUP']} {backup_file_path}")
         else:
-            print_default(msgs["SUMMARY_CREATED"] % source_count, verbosity)
+            print_default(msgs["SUMMARY_CREATED"] % len(projects), verbosity)
         sys.exit(0)
 
-    # Workspace settings exists
-    if not backup_file_path.is_file():
-        # Case 4: Settings exist but no backup - assume manually created
-        if is_verbose(verbosity):
-            print(f"{YELLOW}{msgs['NO_BACKUP']}{NC}")
-            print(f"{YELLOW}{msgs['SKIP_MERGE']}{NC}")
-        else:
-            print_default(msgs["SUMMARY_MANUAL"], verbosity)
+    data = read_workspace_settings(workspace_settings)
+    if data is None:
+        print_warning(msgs["INVALID"])
         sys.exit(0)
 
-    # Both workspace settings and backup exist - check for changes.
-    # Only the .permissions subtree is compared: this script owns permissions
-    # merging exclusively, so other top-level keys (e.g. hooks added by other
-    # startup steps) must never trigger a false "manual changes" detection.
-    # .permissionsサブツリーのみを比較する: このスクリプトはpermissionsのマージのみを
-    # 担当するため、他のトップレベルキー（他の起動ステップが追加するhooksなど）が
-    # 誤って「手動変更」と判定されてはならない。
-    try:
-        workspace_data = json.loads(workspace_settings.read_text())
-        backup_data = json.loads(backup_file_path.read_text())
-        unchanged = workspace_data.get("permissions") == backup_data.get("permissions")
-    except (OSError, json.JSONDecodeError):
-        unchanged = False
-        workspace_data = None
+    permissions = data.get("permissions") or {}
+    current_deny = list(permissions.get("deny", []))
+    to_add = [rule for rule in new_rules(projects, load_seen_rules(state_path)) if rule not in current_deny]
 
-    if unchanged:
-        # Case 2: No permissions changes - re-merge and update backup
-        merged_permissions = merge_permissions(workspace_root)
-        if merged_permissions is None:
-            sys.exit(0)
+    if to_add:
+        data["permissions"] = {**permissions, "deny": current_deny + to_add}
+        _write_json(workspace_settings, data)
 
-        # Merge onto the existing file, preserving any other top-level keys
-        # already present while overwriting .permissions with the freshly
-        # recomputed set (a key the recompute no longer produces is cleared,
-        # not left stuck -- see _merge_onto()'s docstring).
-        # 既存ファイルにマージする。他のトップレベルキーは保持しつつ、
-        # .permissionsだけを最新の値で上書きする（再計算結果に含まれなくなった
-        # キーは、残さず削除される -- 詳細は _merge_onto() のdocstringを参照）。
-        existing_permissions = workspace_data.get("permissions") if isinstance(workspace_data.get("permissions"), dict) else {}
-        workspace_data["permissions"] = _merge_onto(existing_permissions, merged_permissions)
-        _write_json(workspace_settings, workspace_data)
-        shutil.copy(workspace_settings, backup_file_path)
+    # Nothing to record when no project has settings at all (keeps a fresh
+    # workspace free of an empty state file).
+    # プロジェクトの設定が1つも無いときは記録しない（空の状態ファイルを作らない）。
+    if projects or state_path.exists():
+        save_seen_rules(state_path, projects)
 
-        source_count = len(find_project_settings(workspace_root))
+    if to_add:
         if is_verbose(verbosity):
-            print(f"{GREEN}{msgs['REMERGED']}{NC}")
+            print(f"{GREEN}{msgs['ADDED'] % len(to_add)}{NC}")
         else:
-            print_default(msgs["SUMMARY_MERGED"] % source_count, verbosity)
+            print_default(msgs["SUMMARY_MERGED"] % len(to_add), verbosity)
+    elif is_verbose(verbosity):
+        print(f"{GREEN}{msgs['UP_TO_DATE']}{NC}")
     else:
-        # Case 3: Changes detected - don't merge, prompt manual merge
-        # Remove backup to disable auto-merge (protect manual changes)
-        backup_file_path.unlink(missing_ok=True)
-
-        reenable = msgs["REENABLE"].format(path=workspace_settings)
-
-        separator = "═" * 63
-        if is_verbose(verbosity):
-            print(f"{YELLOW}{separator}{NC}")
-            print(f"{YELLOW}{msgs['CHANGES_DETECTED']}{NC}")
-            print(f"{YELLOW}{separator}{NC}")
-            print()
-            print(msgs["FOUND_IN"])
-            for f in find_project_settings(workspace_root):
-                print(f"  - {f}")
-            print()
-            print(f"{YELLOW}{msgs['MERGE_MANUALLY']}{NC}")
-            print()
-            print(msgs["PRESERVED"])
-            print(reenable)
-        elif is_quiet(verbosity):
-            print_warning(msgs["SUMMARY_CHANGES_DETECTED"])
-            print(f"   {msgs['MERGE_MANUALLY']}")
-        else:
-            print()
-            print_warning(msgs["CHANGES_DETECTED"])
-            print()
-            print(msgs["FOUND_IN"])
-            for f in find_project_settings(workspace_root):
-                print(f"  - {f}")
-            print()
-            print(msgs["MERGE_MANUALLY"])
-            print()
-            print(msgs["PRESERVED"])
-            print(reenable)
-            print()
+        print_default(msgs["SUMMARY_UP_TO_DATE"], verbosity)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,14 @@
 #!/bin/bash
 # init-host-env.sh
 # Host-side initialization: language/timezone selection, env files from
-# templates, and host OS info.
+# templates, host OS info, and (interactive only) Claude Code settings.
 #
 # Interactive mode: prompts for language (English/Japanese) and, when
-# Japanese is selected, timezone (Asia/Tokyo default). At the end, if
-# HostMCP isn't configured yet, it also offers to hand off to
-# install-hostmcp.sh.
+# Japanese is selected, timezone (Asia/Tokyo default). If HostMCP isn't
+# configured yet, it offers to hand off to install-hostmcp.sh. Finally it
+# offers to set three Claude Code keys in <project_root>/.claude/settings.json:
+# cleanupPeriodDays, attribution.commit and attribution.pr (needs python3;
+# other keys in the file are left untouched).
 #
 # Architecture conversion: x86_64→amd64, aarch64→arm64 for cross-build compatibility
 #
@@ -26,7 +28,10 @@
 # ホスト側の初期化: 言語/タイムゾーン選択、テンプレートからのenvファイル作成、ホストOS情報の書き出し。
 #
 # 対話モード: 言語（英語/日本語）を確認し、日本語選択時はタイムゾーン（デフォルト Asia/Tokyo）も確認する。
-# 最後に、HostMCPが未設定であれば install-hostmcp.sh への引き継ぎも提案する。
+# HostMCPが未設定であれば install-hostmcp.sh への引き継ぎも提案する。最後に、
+# <project_root>/.claude/settings.json の Claude Code 設定3項目 cleanupPeriodDays・
+# attribution.commit・attribution.pr の設定も提案する（python3 が必要。
+# ファイル内のその他のキーは変更しない）。
 #
 # 使用法:
 #   対話式（デフォルト）: init-host-env.sh [project_root]
@@ -300,4 +305,274 @@ if [ "$INTERACTIVE" = true ] && [ ! -f "$PROJECT_ROOT/.sandbox/config/hostmcp.ya
         msg "To install and configure HostMCP later, run:" "後でHostMCPをインストール・設定するには、以下を実行してください:"
         echo "  .sandbox/host-setup/install-hostmcp.sh"
     fi
+fi
+
+# --- Claude Code settings (.claude/settings.json) ---
+# Edits only cleanupPeriodDays / attribution.commit / attribution.pr and keeps
+# every other key. Claude Code skips the file or the entry when a value is
+# rejected (e.g. cleanupPeriodDays: 0 fails validation), so input is validated
+# before writing, and an unparsable or unreadable file is never overwritten.
+# --- Claude Code 設定 (.claude/settings.json) ---
+# 編集するのは cleanupPeriodDays / attribution.commit / attribution.pr のみで、
+# 他のキーはそのまま残す。Claude Code は拒否される値（例: cleanupPeriodDays: 0 は
+# 検証エラー）があると、ファイルまたはそのエントリを読み飛ばすため、書き込み前に
+# 入力を検証する。また、パースできない/読み込めないファイルは上書きしない。
+
+# JSON helper (python3). Modes: get <file> <key> | set <file> <key> <num|str> <value>
+# | unset <file> <key>. <key> is dot-separated. Exit codes: 0 ok, 2 file is not a
+# valid JSON object, 3 key not set (get), 4 a parent of the key is not an object,
+# 5 nothing to remove (unset; the file is not written), 6 file could not be read
+# (e.g. it is a directory or permission denied). A symlinked <file> is
+# resolved first so the link itself is kept and its target is updated.
+# JSON操作用ヘルパー（python3）。終了コード: 0 成功, 2 ファイルが有効なJSONオブジェクト
+# でない, 3 キー未設定(get), 4 キーの親がオブジェクトでない, 5 削除対象なし(unset。
+# ファイルは書き込まない), 6 ファイルを読み込めない（ディレクトリである・権限エラー
+# など）。<file> がシンボリックリンクなら先に実体へ解決し、
+# リンク自体は保ったまま参照先を更新する。
+_CLAUDE_SETTINGS_PY='
+import json, os, stat, sys, tempfile
+mode, path, key = sys.argv[1:4]
+path = os.path.realpath(path)
+def load():
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    if not text.strip():
+        return {}
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("top-level value is not an object")
+    return data
+try:
+    data = load()
+except OSError:
+    sys.exit(6)
+except ValueError:
+    sys.exit(2)
+keys = key.split(".")
+if mode == "get":
+    cur = data
+    for k in keys:
+        if not isinstance(cur, dict) or k not in cur:
+            sys.exit(3)
+        cur = cur[k]
+    print(cur if isinstance(cur, str) else json.dumps(cur, ensure_ascii=False))
+    sys.exit(0)
+parent = data
+for k in keys[:-1]:
+    nxt = parent.get(k)
+    if nxt is None:
+        if mode == "unset":
+            sys.exit(5)
+        nxt = parent[k] = {}
+    elif not isinstance(nxt, dict):
+        sys.exit(4)
+    parent = nxt
+if mode == "set":
+    typ, val = sys.argv[4:6]
+    parent[keys[-1]] = int(val) if typ == "num" else val
+else:
+    if keys[-1] not in parent:
+        sys.exit(5)
+    parent.pop(keys[-1], None)
+    if len(keys) > 1 and not parent:
+        data.pop(keys[0], None)
+d = os.path.dirname(path) or "."
+os.makedirs(d, exist_ok=True)
+fd, tmp = tempfile.mkstemp(dir=d, prefix=".settings.", suffix=".tmp")
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.chmod(tmp, stat.S_IMODE(os.stat(path).st_mode) if os.path.exists(path) else 0o644)
+    os.replace(tmp, path)
+except BaseException:
+    if os.path.exists(tmp):
+        os.unlink(tmp)
+    raise
+'
+
+_cs_py() {
+    python3 -I -c "$_CLAUDE_SETTINGS_PY" "$@"
+}
+
+# Print "<current value>" for a key, or a "not set" label. Sets nothing.
+# キーの現在値、または未設定の表示を出力する。
+_cs_current_label() {
+    local value
+    if value=$(_cs_py get "$CLAUDE_SETTINGS_FILE" "$1" 2>/dev/null); then
+        if [ -z "$value" ]; then
+            msg '"" (empty = hidden)' '"" (空文字 = 非表示)'
+        else
+            echo "$value"
+        fi
+    elif [[ "$1" == attribution.* ]] && [ "$(_cs_py get "$CLAUDE_SETTINGS_FILE" attribution 2>/dev/null)" = "false" ]; then
+        # "attribution": false hides every attribution, which is the opposite
+        # of "not set" (default text is added).
+        # "attribution": false は全て非表示で、「未設定」（デフォルトの文言が
+        # 付く）とは逆の状態。
+        msg "false (all attribution hidden)" "false (attribution を全て非表示)"
+    else
+        msg "not set (Claude Code default)" "未設定 (Claude Code のデフォルト)"
+    fi
+}
+
+# Ask what to do with one attribution key. Sets _ATTR_MODE (keep|set|unset) and
+# _ATTR_VAL. $1 = key name, $2 = what the text is added to (en), $3 (ja).
+# attribution の1キーについて操作を尋ねる。_ATTR_MODE（keep|set|unset）と
+# _ATTR_VAL を設定する。$1 = キー名, $2 = 文言の追加先(英), $3 = (日)。
+_prompt_attribution() {
+    local key="$1" what_en="$2" what_ja="$3" choice text
+    _ATTR_MODE="keep"
+    _ATTR_VAL=""
+    echo ""
+    msg "$key — text added to $what_en" "$key — $what_ja に追加される文言"
+    msg "  current: $(_cs_current_label "$key")" "  現在: $(_cs_current_label "$key")"
+    msg "  1) Keep as is (default)" "  1) 変更しない (default)"
+    msg "  2) Hide it (empty string)" "  2) 非表示にする (空文字)"
+    msg "  3) Custom text (write \\n for a line break)" "  3) 任意の文言にする (改行は \\n と入力)"
+    msg "  4) Restore Claude Code's default (remove the key)" "  4) Claude Code のデフォルトに戻す (キーを削除)"
+    # Anything but 1-4 or Enter is asked again (like the cleanupPeriodDays
+    # menu); Enter, or running out of input, keeps as is.
+    # 1〜4 と Enter 以外は再質問する（cleanupPeriodDays のメニューと同じ）。
+    # Enter、または入力が尽きた場合は変更しない。
+    while true; do
+        choice=""
+        read -r -p "$(msg "Enter 1-4 [1]: " "1〜4 を入力 [1]: ")" choice || true
+        case "$choice" in
+            ""|1|2|3|4) break ;;
+            *) msg "  Choose 1-4, or press Enter to keep as is." "  1〜4 を選ぶか、変更しない場合は Enter を押してください。" ;;
+        esac
+    done
+    case "$choice" in
+        2) _ATTR_MODE="set"; _ATTR_VAL="" ;;
+        3)
+            read -r -p "$(msg "Text: " "文言: ")" text || true
+            if [ -n "$text" ]; then
+                _ATTR_MODE="set"
+                # Convert only the two characters \n to a real newline (other
+                # backslashes stay literal; bash 3.2 safe).
+                # 2文字の \n だけを実際の改行へ変換（他のバックスラッシュはそのまま。
+                # bash 3.2 でも動く方式）。
+                _ATTR_VAL="${text//\\n/$'\n'}"
+            else
+                msg "→ Empty text: left unchanged" "→ 文言が空のため変更しません"
+            fi
+            ;;
+        4) _ATTR_MODE="unset" ;;
+    esac
+}
+
+# Run one write and report the outcome. $1 = label, rest = _cs_py arguments.
+# 1件の書き込みを実行して結果を表示する。$1 = 表示名, 残り = _cs_py の引数。
+_cs_apply() {
+    local label="$1" rc=0
+    shift
+    _cs_py "$@" || rc=$?
+    case "$rc" in
+        0) msg "  ✓ $label updated" "  ✓ $label を更新しました" ;;
+        4) msg "  ⚠️  $label not changed: its parent (e.g. \"attribution\") is not an object (such as false). Edit $CLAUDE_SETTINGS_FILE by hand." \
+               "  ⚠️  $label は変更していません: 親 (例: \"attribution\") がオブジェクトではありません (false など)。$CLAUDE_SETTINGS_FILE を手で編集してください。" ;;
+        5) msg "  - $label is already unset (no change)" "  - $label は既に未設定です (変更なし)" ;;
+        *) msg "  ❌ $label could not be written (exit $rc)" "  ❌ $label を書き込めませんでした (exit $rc)" ;;
+    esac
+}
+
+configure_claude_settings() {
+    CLAUDE_SETTINGS_FILE="$PROJECT_ROOT/.claude/settings.json"
+    local want days_input cur_days rc
+
+    echo ""
+    read -r -p "$(msg "Configure Claude Code settings (cleanupPeriodDays / attribution) in .claude/settings.json? [y/N]: " \
+        ".claude/settings.json の Claude Code 設定 (cleanupPeriodDays / attribution) を設定しますか？ [y/N]: ")" want || true
+    [[ "$want" =~ ^[Yy] ]] || return 0
+
+    if ! python3 -c 'import json' >/dev/null 2>&1; then
+        msg "python3 is required to edit $CLAUDE_SETTINGS_FILE safely; skipping. To set these by hand, add for example:" \
+            "$CLAUDE_SETTINGS_FILE を安全に編集するには python3 が必要なためスキップします。手で設定する場合は例えば次を追記してください:"
+        echo '  {"cleanupPeriodDays": 30, "attribution": {"commit": "", "pr": ""}}'
+        return 0
+    fi
+
+    rc=0
+    _cs_py get "$CLAUDE_SETTINGS_FILE" cleanupPeriodDays >/dev/null 2>&1 || rc=$?
+    if [ "$rc" -eq 2 ]; then
+        msg "⚠️  $CLAUDE_SETTINGS_FILE is not valid JSON, so it was left untouched. Fix or remove it, then run this script again." \
+            "⚠️  $CLAUDE_SETTINGS_FILE が有効な JSON ではないため変更していません。修正または削除してから、もう一度実行してください。"
+        return 0
+    fi
+    if [ "$rc" -eq 6 ]; then
+        msg "⚠️  $CLAUDE_SETTINGS_FILE could not be read (is it a directory, or is permission denied?), so it was left untouched." \
+            "⚠️  $CLAUDE_SETTINGS_FILE を読み込めないため（ディレクトリである、または権限エラーの可能性があります）変更していません。"
+        return 0
+    fi
+
+    # cleanupPeriodDays: pick a preset (1-3) or "4" and then type a whole
+    # number >= 1 (0 fails Claude Code's validation). The menu only accepts
+    # 1-4: typing a day count there (e.g. 45) is re-asked rather than guessed,
+    # because "1"-"3" already mean the presets, not 1-3 days.
+    # cleanupPeriodDays: プリセット（1〜3）を選ぶか、「4」を選んでから1以上の整数を
+    # 入力する（0 は Claude Code の検証エラーになる）。メニューで受け付けるのは
+    # 1〜4 のみで、日数（例: 45）を直接入力された場合は推測せず再質問する
+    # （「1」〜「3」は1〜3日ではなくプリセットを意味するため）。
+    echo ""
+    msg "cleanupPeriodDays — days to keep session transcripts before deletion" \
+        "cleanupPeriodDays — セッション履歴 (transcript) を削除せず保持する日数"
+    msg "  (current: $(_cs_current_label cleanupPeriodDays); Claude Code default: 30)" \
+        "  (現在: $(_cs_current_label cleanupPeriodDays)、Claude Code のデフォルト: 30)"
+    msg "  1) 365 days" "  1) 365 日"
+    msg "  2) 180 days" "  2) 180 日"
+    msg "  3) 90 days" "  3) 90 日"
+    msg "  4) Other (enter a number)" "  4) その他 (数値を入力)"
+    cur_days=""
+    while true; do
+        read -r -p "$(msg "Enter 1-4, or press Enter to skip: " "1〜4 を入力 (スキップは Enter): ")" days_input || true
+        case "$days_input" in
+            "") break ;;
+            1) cur_days=365; break ;;
+            2) cur_days=180; break ;;
+            3) cur_days=90; break ;;
+            4)
+                while true; do
+                    read -r -p "$(msg "Days (whole number >= 1, Enter to skip): " "日数 (1以上の整数、スキップは Enter): ")" days_input || true
+                    [ -z "$days_input" ] && break
+                    if [[ "$days_input" =~ ^[0-9]{1,9}$ ]] && [ "$((10#$days_input))" -ge 1 ]; then
+                        cur_days="$((10#$days_input))"
+                        break
+                    fi
+                    msg "  Enter a whole number of 1 or more (or press Enter to skip)." \
+                        "  1以上の整数を入力してください (スキップは Enter)。"
+                done
+                break
+                ;;
+            *) msg "  Choose 1-4, or press Enter to skip." "  1〜4 を選ぶか、スキップは Enter を押してください。" ;;
+        esac
+    done
+
+    _prompt_attribution "attribution.commit" "git commits" "git コミット"
+    local commit_mode="$_ATTR_MODE" commit_val="$_ATTR_VAL"
+    _prompt_attribution "attribution.pr" "pull request descriptions" "プルリクエストの説明文"
+    local pr_mode="$_ATTR_MODE" pr_val="$_ATTR_VAL"
+
+    echo ""
+    if [ -z "$cur_days" ] && [ "$commit_mode" = "keep" ] && [ "$pr_mode" = "keep" ]; then
+        msg "No changes." "変更はありません。"
+        return 0
+    fi
+    [ -n "$cur_days" ] && _cs_apply "cleanupPeriodDays" set "$CLAUDE_SETTINGS_FILE" cleanupPeriodDays num "$cur_days"
+    case "$commit_mode" in
+        set)   _cs_apply "attribution.commit" set "$CLAUDE_SETTINGS_FILE" attribution.commit str "$commit_val" ;;
+        unset) _cs_apply "attribution.commit" unset "$CLAUDE_SETTINGS_FILE" attribution.commit ;;
+    esac
+    case "$pr_mode" in
+        set)   _cs_apply "attribution.pr" set "$CLAUDE_SETTINGS_FILE" attribution.pr str "$pr_val" ;;
+        unset) _cs_apply "attribution.pr" unset "$CLAUDE_SETTINGS_FILE" attribution.pr ;;
+    esac
+    msg "Claude Code reads settings at startup; restart a running session to apply them." \
+        "Claude Code は起動時に設定を読み込みます。実行中のセッションは再起動すると反映されます。"
+}
+
+if [ "$INTERACTIVE" = true ]; then
+    configure_claude_settings
 fi

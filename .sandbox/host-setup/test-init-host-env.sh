@@ -82,8 +82,13 @@ safe_rm_rf() {
 # これがないと `command -v hostmcp` / `command -v go` が実環境で本当に成功して
 # しまい、スクリプトが尋ねるプロンプトの数がずれて、パイプで渡す回答が対応する
 # 質問とずれてしまう。
+# Optional 2nd argument: one more binary name to leave out of the PATH dir
+# (e.g. python3, to exercise the "python3 unavailable" branch).
+# 省略可能な第2引数: PATH ディレクトリから更に1つ除外するバイナリ名
+# （例: python3。「python3 が使えない」分岐を検証するため）。
 _isolate_hostmcp_absent() {
     local _mb_var="$1"
+    local _extra_excluded="${2:-}"
     local _mb
     _mb=$(mktemp -d)
     eval "$_mb_var='$_mb'"
@@ -97,6 +102,7 @@ _isolate_hostmcp_absent() {
             case "$base" in
                 go|gofmt|hostmcp|curl|wget) continue ;;
             esac
+            [ -n "$_extra_excluded" ] && [ "$base" = "$_extra_excluded" ] && continue
             [ -e "$_mb/$base" ] && continue
             ln -sf "$f" "$_mb/$base" 2>/dev/null
         done
@@ -995,6 +1001,388 @@ EOF
     cleanup
 }
 
+# --- Claude Code settings (.claude/settings.json) prompts ---------------------
+# These tests drive the interactive section that edits cleanupPeriodDays,
+# attribution.commit and attribution.pr. hostmcp.yaml is pre-created in the
+# scratch project so the unrelated "install HostMCP?" prompt never appears and
+# the piped answers line up with the questions.
+# --- Claude Code 設定 (.claude/settings.json) の対話 --------------------------
+# cleanupPeriodDays / attribution.commit / attribution.pr を編集する対話部分を
+# 検証する。無関係な「HostMCPをインストールしますか？」が出ないよう、使い捨て
+# プロジェクトに hostmcp.yaml を作っておき、パイプで渡す回答が質問とずれない
+# ようにしている。
+
+# Run the script interactively with the given answers (one argument per line;
+# an empty argument is an empty line = pressing Enter). Prints combined output.
+# 回答（1引数=1行。空引数は空行=Enterのみ）を渡して対話実行し、出力を返す。
+_run_settings_interactive() {
+    local answers
+    answers=$(printf '%s\n' "$@")
+    local fake_home mb
+    fake_home=$(mktemp -d)
+    _isolate_hostmcp_absent mb "${SETTINGS_TEST_EXCLUDE_BIN:-}"
+    mkdir -p "$TEST_PROJECT/.sandbox/config"
+    touch "$TEST_PROJECT/.sandbox/config/hostmcp.yaml"
+    # A leftover .env.sandbox from a previous run in the same project would add
+    # an "update language?" question and shift every answer; start clean.
+    # 同じプロジェクトでの前回実行の .env.sandbox が残ると「言語設定を更新しますか?」
+    # が増えて回答がずれるため、毎回消してから始める。
+    rm -f "$TEST_PROJECT/.env.sandbox"
+    HOME="$fake_home" bash -c "export PATH='$mb'; printf '%s\n' \"\$1\" | bash '$SCRIPT' '$TEST_PROJECT'" _ "$answers" 2>&1 || true
+    safe_rm_rf "$fake_home" "$mb"
+}
+
+# Evaluate a Python boolean expression against the parsed JSON file (as `d`).
+# JSON ファイルをパースした結果 `d` に対する Python の真偽式を評価する。
+_json_check() {
+    python3 -c 'import json,sys
+d=json.load(open(sys.argv[1],encoding="utf-8"))
+sys.exit(0 if eval(sys.argv[2]) else 1)' "$1" "$2"
+}
+
+test_settings_creates_file_with_all_three_keys() {
+    echo ""
+    echo "=== Test: settings prompts create .claude/settings.json with the three keys ==="
+    setup
+    # English, enable, "other number" (4) = 45 days, commit=custom, text, pr=hide
+    _run_settings_interactive 1 y 4 45 3 "Custom commit" 2 > /dev/null
+    local f="$TEST_PROJECT/.claude/settings.json"
+    if [ -f "$f" ] && _json_check "$f" 'd=={"cleanupPeriodDays":45,"attribution":{"commit":"Custom commit","pr":""}}'; then
+        pass "Creates settings.json with cleanupPeriodDays=45, commit text, pr hidden"
+    else
+        fail "settings.json missing or wrong: $(cat "$f" 2>/dev/null)"
+    fi
+    cleanup
+}
+
+test_settings_preserves_other_keys_and_updates() {
+    echo ""
+    echo "=== Test: settings prompts preserve unrelated keys ==="
+    setup
+    mkdir -p "$TEST_PROJECT/.claude"
+    cat > "$TEST_PROJECT/.claude/settings.json" << 'EOF'
+{"permissions":{"deny":["Read(./.env)"]},"hooks":{"UserPromptSubmit":[]},"cleanupPeriodDays":10}
+EOF
+    _run_settings_interactive 1 y 4 60 2 2 > /dev/null
+    local f="$TEST_PROJECT/.claude/settings.json"
+    if _json_check "$f" 'd["permissions"]=={"deny":["Read(./.env)"]} and d["hooks"]=={"UserPromptSubmit":[]} and d["cleanupPeriodDays"]==60 and d["attribution"]=={"commit":"","pr":""}'; then
+        pass "Unrelated keys preserved; the three keys updated"
+    else
+        fail "Unexpected settings.json: $(cat "$f")"
+    fi
+    cleanup
+}
+
+test_settings_keep_all_leaves_file_byte_identical_and_shows_current() {
+    echo ""
+    echo "=== Test: choosing 'keep' everywhere leaves the file byte-identical ==="
+    setup
+    mkdir -p "$TEST_PROJECT/.claude"
+    printf '{"cleanupPeriodDays":10,  "x":1}' > "$TEST_PROJECT/.claude/settings.json"
+    cp "$TEST_PROJECT/.claude/settings.json" "$TEST_PROJECT/before.json"
+    local out
+    out=$(_run_settings_interactive 1 y "" 1 1)
+    if cmp -s "$TEST_PROJECT/.claude/settings.json" "$TEST_PROJECT/before.json"; then
+        pass "File not rewritten when nothing changed"
+    else
+        fail "File was modified although nothing changed"
+    fi
+    if echo "$out" | grep -q "current: 10"; then
+        pass "Current cleanupPeriodDays value is shown in the prompt"
+    else
+        fail "Current value not shown, output: $out"
+    fi
+    cleanup
+}
+
+test_settings_gate_default_is_no_and_silent_never_prompts() {
+    echo ""
+    echo "=== Test: gate defaults to No; --silent never touches settings ==="
+    setup
+    _run_settings_interactive 1 "" > /dev/null
+    if [ ! -e "$TEST_PROJECT/.claude/settings.json" ]; then
+        pass "Pressing Enter at the gate creates nothing"
+    else
+        fail "settings.json created although gate was declined"
+    fi
+    bash "$SCRIPT" --silent "$TEST_PROJECT" > /dev/null 2>&1
+    if [ ! -e "$TEST_PROJECT/.claude" ]; then
+        pass "--silent does not create .claude/"
+    else
+        fail "--silent created .claude/"
+    fi
+    cleanup
+}
+
+test_settings_rejects_invalid_cleanup_days_and_reprompts() {
+    echo ""
+    echo "=== Test: invalid cleanupPeriodDays input is rejected and re-asked ==="
+    setup
+    # 0 (below minimum), abc, -3, 1.5 are invalid; 7 is accepted
+    _run_settings_interactive 1 y 4 0 abc -3 1.5 7 1 1 > /dev/null
+    if _json_check "$TEST_PROJECT/.claude/settings.json" 'd=={"cleanupPeriodDays":7}'; then
+        pass "Only the valid whole number >= 1 is written"
+    else
+        fail "Unexpected settings.json: $(cat "$TEST_PROJECT/.claude/settings.json" 2>/dev/null)"
+    fi
+    cleanup
+}
+
+test_settings_cleanup_days_presets_and_invalid_choice() {
+    echo ""
+    echo "=== Test: cleanupPeriodDays presets (365/180/90) and invalid menu input ==="
+    setup
+    local f="$TEST_PROJECT/.claude/settings.json" out
+    _run_settings_interactive 1 y 1 1 1 > /dev/null
+    if _json_check "$f" 'd["cleanupPeriodDays"]==365'; then pass "Choice 1 writes 365"; else fail "Choice 1: $(cat "$f" 2>/dev/null)"; fi
+    _run_settings_interactive 1 y 2 1 1 > /dev/null
+    if _json_check "$f" 'd["cleanupPeriodDays"]==180'; then pass "Choice 2 writes 180"; else fail "Choice 2: $(cat "$f" 2>/dev/null)"; fi
+    _run_settings_interactive 1 y 3 1 1 > /dev/null
+    if _json_check "$f" 'd["cleanupPeriodDays"]==90'; then pass "Choice 3 writes 90"; else fail "Choice 3: $(cat "$f" 2>/dev/null)"; fi
+
+    # A bare number at the menu (45) is not silently treated as a choice or as
+    # days: it is rejected and re-asked; Enter then skips, leaving 90 as is.
+    # メニューでの数値（45）は選択肢にも日数にも解釈せず、再質問する。
+    # その後 Enter でスキップすると 90 のまま。
+    out=$(_run_settings_interactive 1 y 45 "" 1 1)
+    if _json_check "$f" 'd["cleanupPeriodDays"]==90' && echo "$out" | grep -q "Choose 1-4"; then
+        pass "Invalid menu input is re-asked; Enter skips"
+    else
+        fail "Invalid menu input handling wrong: $out / $(cat "$f")"
+    fi
+
+    # "Other" followed by Enter skips without changing anything
+    # 「その他」の後に Enter のみならスキップ
+    _run_settings_interactive 1 y 4 "" 1 1 > /dev/null
+    if _json_check "$f" 'd["cleanupPeriodDays"]==90'; then pass "Other + Enter skips"; else fail "Other + Enter changed: $(cat "$f")"; fi
+    cleanup
+}
+
+test_settings_symlinked_file_stays_a_symlink() {
+    echo ""
+    echo "=== Test: a symlinked settings.json keeps its link and updates the target ==="
+    setup
+    mkdir -p "$TEST_PROJECT/.claude" "$TEST_PROJECT/dotfiles"
+    echo '{"theme":"dark"}' > "$TEST_PROJECT/dotfiles/real-settings.json"
+    ln -s ../dotfiles/real-settings.json "$TEST_PROJECT/.claude/settings.json"
+    _run_settings_interactive 1 y 1 1 1 > /dev/null
+    if [ -L "$TEST_PROJECT/.claude/settings.json" ]; then
+        pass "settings.json is still a symlink"
+    else
+        fail "symlink was replaced by a regular file"
+    fi
+    if _json_check "$TEST_PROJECT/dotfiles/real-settings.json" 'd=={"theme":"dark","cleanupPeriodDays":365}'; then
+        pass "Link target updated, other keys kept"
+    else
+        fail "Link target wrong: $(cat "$TEST_PROJECT/dotfiles/real-settings.json")"
+    fi
+    cleanup
+}
+
+test_settings_restore_default_on_unset_key_reports_no_change() {
+    echo ""
+    echo "=== Test: 'restore default' on an already-unset key says so and writes nothing ==="
+    setup
+    mkdir -p "$TEST_PROJECT/.claude"
+    printf '{"theme":"dark"}' > "$TEST_PROJECT/.claude/settings.json"
+    cp "$TEST_PROJECT/.claude/settings.json" "$TEST_PROJECT/before.json"
+    local out
+    out=$(_run_settings_interactive 1 y "" 4 4)
+    if echo "$out" | grep -q "already unset" && ! echo "$out" | grep -q "attribution.commit updated"; then
+        pass "Reports 'already unset' instead of 'updated'"
+    else
+        fail "Wrong report, output: $out"
+    fi
+    if cmp -s "$TEST_PROJECT/.claude/settings.json" "$TEST_PROJECT/before.json"; then
+        pass "File not rewritten for a no-op unset"
+    else
+        fail "File rewritten: $(cat "$TEST_PROJECT/.claude/settings.json")"
+    fi
+    # A missing file must not be created by a no-op unset either
+    # 存在しないファイルも、何も削除しない操作では作らない
+    rm -f "$TEST_PROJECT/.claude/settings.json"
+    _run_settings_interactive 1 y "" 4 4 > /dev/null
+    if [ ! -e "$TEST_PROJECT/.claude/settings.json" ]; then
+        pass "No-op unset does not create the file"
+    else
+        fail "File created by a no-op unset"
+    fi
+    cleanup
+}
+
+test_settings_attribution_false_shown_as_false_not_unset() {
+    echo ""
+    echo "=== Test: attribution=false is displayed as false, not 'not set' ==="
+    setup
+    mkdir -p "$TEST_PROJECT/.claude"
+    # cleanupPeriodDays is set so that the only possible "current: not set"
+    # in the output would come from the attribution prompts.
+    # 出力中の「current: not set」が attribution の質問由来に限られるよう、
+    # cleanupPeriodDays は設定済みにしておく。
+    echo '{"attribution":false,"cleanupPeriodDays":30}' > "$TEST_PROJECT/.claude/settings.json"
+    local out
+    out=$(_run_settings_interactive 1 y "" 1 1)
+    if echo "$out" | grep -q "current: false"; then
+        pass "Current value shown as false"
+    else
+        fail "false not shown, output: $out"
+    fi
+    if echo "$out" | grep -q "current: not set"; then
+        fail "attribution=false was shown as 'not set'"
+    else
+        pass "Not mislabeled as 'not set'"
+    fi
+    cleanup
+}
+
+test_settings_restore_default_removes_keys() {
+    echo ""
+    echo "=== Test: 'restore default' removes the attribution keys ==="
+    setup
+    mkdir -p "$TEST_PROJECT/.claude"
+    echo '{"attribution":{"commit":"x","pr":"y"},"theme":"dark"}' > "$TEST_PROJECT/.claude/settings.json"
+    _run_settings_interactive 1 y "" 4 4 > /dev/null
+    if _json_check "$TEST_PROJECT/.claude/settings.json" 'd=={"theme":"dark"}'; then
+        pass "attribution removed entirely (no empty object left); other keys kept"
+    else
+        fail "Unexpected settings.json: $(cat "$TEST_PROJECT/.claude/settings.json")"
+    fi
+    cleanup
+}
+
+test_settings_invalid_json_is_left_untouched() {
+    echo ""
+    echo "=== Test: unparsable settings.json is never overwritten ==="
+    setup
+    mkdir -p "$TEST_PROJECT/.claude"
+    printf '{ not json' > "$TEST_PROJECT/.claude/settings.json"
+    local out
+    out=$(_run_settings_interactive 1 y 30 2 2)
+    if [ "$(cat "$TEST_PROJECT/.claude/settings.json")" = "{ not json" ]; then
+        pass "Broken JSON left byte-identical"
+    else
+        fail "Broken settings.json was modified"
+    fi
+    if echo "$out" | grep -qi "not valid JSON"; then
+        pass "User is told the file is not valid JSON"
+    else
+        fail "No explanation printed, output: $out"
+    fi
+    cleanup
+}
+
+test_settings_unreadable_file_is_not_reported_as_invalid_json() {
+    echo ""
+    echo "=== Test: an unreadable settings.json (here: a directory) is not called invalid JSON ==="
+    setup
+    mkdir -p "$TEST_PROJECT/.claude/settings.json"
+    local out
+    out=$(_run_settings_interactive 1 y 30 2 2)
+    if echo "$out" | grep -q "could not be read" && ! echo "$out" | grep -qi "not valid JSON"; then
+        pass "Read failure is reported as such, not as invalid JSON"
+    else
+        fail "Wrong explanation, output: $out"
+    fi
+    if [ -d "$TEST_PROJECT/.claude/settings.json" ]; then
+        pass "Path left untouched"
+    else
+        fail "Path was modified"
+    fi
+    cleanup
+}
+
+test_settings_attribution_false_is_not_clobbered() {
+    echo ""
+    echo "=== Test: attribution=false is not replaced by an object ==="
+    setup
+    mkdir -p "$TEST_PROJECT/.claude"
+    echo '{"attribution":false}' > "$TEST_PROJECT/.claude/settings.json"
+    cp "$TEST_PROJECT/.claude/settings.json" "$TEST_PROJECT/before.json"
+    local out
+    out=$(_run_settings_interactive 1 y "" 2 2)
+    if cmp -s "$TEST_PROJECT/.claude/settings.json" "$TEST_PROJECT/before.json"; then
+        pass "attribution:false kept as is"
+    else
+        fail "attribution:false was modified: $(cat "$TEST_PROJECT/.claude/settings.json")"
+    fi
+    if echo "$out" | grep -q "attribution"; then
+        pass "User is told why the attribution change was skipped"
+    else
+        fail "No explanation printed, output: $out"
+    fi
+    cleanup
+}
+
+test_settings_custom_text_converts_backslash_n() {
+    echo ""
+    echo "=== Test: literal \\n in custom attribution text becomes a newline ==="
+    setup
+    _run_settings_interactive 1 y "" 3 'Generated with AI\n\nCo-Authored-By: AI <ai@example.com>' 3 'PR text' > /dev/null
+    if _json_check "$TEST_PROJECT/.claude/settings.json" 'd["attribution"]=={"commit":"Generated with AI\n\nCo-Authored-By: AI <ai@example.com>","pr":"PR text"}'; then
+        pass "\\n converted to real newlines in commit text"
+    else
+        fail "Unexpected settings.json: $(cat "$TEST_PROJECT/.claude/settings.json" 2>/dev/null)"
+    fi
+    cleanup
+}
+
+test_settings_attribution_invalid_choice_is_re_asked() {
+    echo ""
+    echo "=== Test: an invalid attribution menu choice is re-asked, not treated as keep ==="
+    setup
+    local f="$TEST_PROJECT/.claude/settings.json" out
+    # 9 is not a choice: it is re-asked and the following 2 (hide) applies to
+    # attribution.commit; attribution.pr then takes the last 2.
+    # 9 は選択肢ではないので再質問され、続く 2（非表示）が attribution.commit に
+    # 適用される。attribution.pr には最後の 2 が使われる。
+    out=$(_run_settings_interactive 1 y "" 9 2 2)
+    if _json_check "$f" 'd["attribution"]=={"commit":"","pr":""}' && echo "$out" | grep -q "Choose 1-4"; then
+        pass "Invalid attribution choice is re-asked, then the next answer applies"
+    else
+        fail "Invalid attribution choice handling wrong: $out / $(cat "$f" 2>/dev/null)"
+    fi
+    cleanup
+
+    # Enter alone keeps as is without re-asking, and so does running out of input
+    # Enter のみなら再質問せず変更しない。入力が尽きた場合も同じ。
+    setup
+    out=$(_run_settings_interactive 1 y "" "" "")
+    if [ ! -e "$f" ] && ! echo "$out" | grep -q "Choose 1-4" && echo "$out" | grep -q "No changes"; then
+        pass "Enter keeps as is without re-asking"
+    else
+        fail "Enter handling wrong: $out"
+    fi
+    cleanup
+}
+
+test_settings_skipped_when_python3_unavailable() {
+    echo ""
+    echo "=== Test: without python3 the settings step is skipped with guidance ==="
+    setup
+    local out
+    out=$(SETTINGS_TEST_EXCLUDE_BIN=python3 _run_settings_interactive 1 y 30 2 2)
+    if [ ! -e "$TEST_PROJECT/.claude/settings.json" ] && echo "$out" | grep -q "python3"; then
+        pass "Skipped with a python3 message; nothing written"
+    else
+        fail "Expected skip + python3 message, output: $out"
+    fi
+    cleanup
+}
+
+test_settings_prompts_in_japanese() {
+    echo ""
+    echo "=== Test: settings prompts are shown in Japanese when Japanese is selected ==="
+    setup
+    local out
+    out=$(_run_settings_interactive 2 2 y "" 1 1)
+    if echo "$out" | grep -q "保持"; then
+        pass "Japanese prompt text shown"
+    else
+        fail "Japanese prompt missing, output: $out"
+    fi
+    cleanup
+}
+
 main() {
     echo ""
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
@@ -1029,6 +1417,23 @@ main() {
     test_interactive_confirms_install_calls_install_hostmcp
     test_interactive_declines_install_does_not_call_install_hostmcp
     test_detect_os_name_stays_in_sync_with_install_hostmcp
+    test_settings_creates_file_with_all_three_keys
+    test_settings_preserves_other_keys_and_updates
+    test_settings_keep_all_leaves_file_byte_identical_and_shows_current
+    test_settings_gate_default_is_no_and_silent_never_prompts
+    test_settings_rejects_invalid_cleanup_days_and_reprompts
+    test_settings_cleanup_days_presets_and_invalid_choice
+    test_settings_symlinked_file_stays_a_symlink
+    test_settings_restore_default_on_unset_key_reports_no_change
+    test_settings_attribution_false_shown_as_false_not_unset
+    test_settings_restore_default_removes_keys
+    test_settings_invalid_json_is_left_untouched
+    test_settings_unreadable_file_is_not_reported_as_invalid_json
+    test_settings_attribution_false_is_not_clobbered
+    test_settings_custom_text_converts_backslash_n
+    test_settings_attribution_invalid_choice_is_re_asked
+    test_settings_skipped_when_python3_unavailable
+    test_settings_prompts_in_japanese
     echo ""
     echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
     echo "  Results: $TESTS_PASSED passed, $TESTS_FAILED failed"
